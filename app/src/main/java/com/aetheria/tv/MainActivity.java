@@ -4790,6 +4790,16 @@ public static class StorageBridge {
         activity.runOnUiThread(() -> activity.startActivity(new Intent(activity, CreateActivity.class)));
     }
 
+    /** Opens CineFrame and runs one action from ASRA (JSON: {"action":..,"value":..}). */
+    @JavascriptInterface
+    public void openCreateVideoWith(final String cmdJson) {
+        activity.runOnUiThread(() -> {
+            Intent i = new Intent(activity, CreateActivity.class);
+            if (cmdJson != null && cmdJson.startsWith("{")) i.putExtra("cine_cmd", cmdJson);
+            activity.startActivity(i);
+        });
+    }
+
     /** Opens an HTML file full screen in its own window. */
     @JavascriptInterface
     public void openHtmlPage(final String path, final String uri) {

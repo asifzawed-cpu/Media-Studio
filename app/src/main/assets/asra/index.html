@@ -1476,6 +1476,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (!clean) return;
       document.getElementById("userInput").value = "";
       addMsg("user", clean);
+      if (await runCine(clean)) return;
       const autoCmd = automationCommand(clean);
       if (autoCmd) { await autoCmd.run(); return; }
       const custom = customCmdFor(clean);
@@ -1724,6 +1725,114 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     let retryMicNow = false;
     function micLang() { return micLangFallback || (PRESETS[cfg.preset]?.lang) || "en-IN"; }
     function micCue() { if (cfg.micSound !== false) playWakeChime(); }
+
+
+    // ── Small LangGraph-style runner: named nodes, edges and conditional routing over a shared state ──
+    function makeGraph() {
+      const nodes = {}, edges = {};
+      const g = {
+        node(name, fn) { nodes[name] = fn; return g; },
+        edge(from, to) { edges[from] = to; return g; },
+        cond(from, fn) { edges[from] = fn; return g; },
+        async run(start, state) {
+          let cur = start, steps = 0; state.trace = [];
+          while (cur && cur !== "END" && steps < 12) {
+            const upd = await nodes[cur](state);
+            Object.assign(state, upd || {});
+            state.trace.push(cur);
+            const nx = edges[cur];
+            cur = typeof nx === "function" ? nx(state) : (nx || "END");
+            steps++;
+          }
+          return state;
+        }
+      };
+      return g;
+    }
+
+    // Learning: counts which CineFrame action followed which, and suggests the usual next step
+    const LEARN_KEY = "asra_learn_v1";
+    function learnLoad() { try { return JSON.parse(localStorage.getItem(LEARN_KEY) || "{}"); } catch (_) { return {}; } }
+    function learnStep(prev, next) {
+      if (!prev) return;
+      const m = learnLoad(); m[prev] = m[prev] || {}; m[prev][next] = (m[prev][next] || 0) + 1;
+      try { localStorage.setItem(LEARN_KEY, JSON.stringify(m)); } catch (_) {}
+    }
+    function learnNext(prev, n) {
+      const row = learnLoad()[prev] || {};
+      return Object.entries(row).filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, n || 3).map(([k]) => k);
+    }
+    let cineLastAction = "";
+    let cineRecentAt = 0;
+    const CINE_PHRASE = { collage: "collage", "text-slide": "text slide", title: "add title", play: "play", restart: "restart", mute: "mute", transition: "transition", motion: "motion", duration: "duration", "rotate-left": "rotate left", "rotate-right": "rotate right", "flip-h": "flip horizontal", "flip-v": "flip vertical", filter: "filter" };
+
+    const CINE_WORD = /\b(cineframe|cine frame|cinefilm|cine film|video creator|studio)\b/i;
+    function cineParse(raw) {
+      const hasCine = CINE_WORD.test(raw || "");
+      const recent = Date.now() - cineRecentAt < 10 * 60 * 1000;
+      let t = String(raw || "").toLowerCase().replace(CINE_WORD, " ").replace(/\s+/g, " ").trim();
+      if (hasCine && !t) return { action: "open", value: "" };
+      if (!hasCine && !recent && !/\b(collage|text slide|title slide|add (?:a )?title)\b/.test(t)) return null;
+      if (/^(open|start|launch)\b/.test(t)) return { action: "open", value: "" };
+      let m;
+      if (/\bcollage\b/.test(t)) return { action: "collage", value: "" };
+      if (/\btext slide\b|\bblank title\b/.test(t)) return { action: "text-slide", value: "" };
+      if ((m = t.match(/^(?:add |make |create )?(?:a |an )?title(?: slide)?(?: (?:called|saying|that says|reading))? (.+)$/))) return { action: "title", value: m[1].trim() };
+      if (/^(play|resume|pause)\b/.test(t)) return { action: "play", value: "" };
+      if (/^(restart|start over|from start)\b/.test(t)) return { action: "restart", value: "" };
+      if (/^(mute|unmute)\b/.test(t)) return { action: "mute", value: "" };
+      if ((m = t.match(/^(?:set )?transition(?: to)? (.+)$/))) return { action: "transition", value: m[1] };
+      if ((m = t.match(/^(?:set )?(?:motion|animation)(?: to)? (.+)$/))) return { action: "motion", value: m[1] };
+      if ((m = t.match(/^duration(?: to)? (\d+(?:\.\d+)?)/))) return { action: "duration", value: m[1] };
+      if ((m = t.match(/rotate (left|right)/))) return { action: "rotate-" + m[1], value: "" };
+      if ((m = t.match(/flip (horizontal|vertical)/))) return { action: m[1] === "horizontal" ? "flip-h" : "flip-v", value: "" };
+      if ((m = t.match(/^(?:filter|preset)(?: to)? (.+)$/))) return { action: "filter", value: m[1] };
+      return hasCine ? { action: "unknown", value: t } : null;
+    }
+
+    const cineGraph = makeGraph()
+      .node("parse", (s) => ({ cmd: cineParse(s.text) }))
+      .cond("parse", (s) => (s.cmd ? "run" : "END"))
+      .node("run", async (s) => {
+        if (s.cmd.action === "unknown") return { result: { ok: false, text: "I can do: open CineFrame, collage, add title <text>, text slide, play, restart, mute, transition <name>, motion <name>, duration <seconds>, rotate left or right, flip horizontal or vertical, filter <name>." } };
+        return { result: await window.jarvisHost.call("cine", s.cmd) };
+      })
+      .cond("run", (s) => (s.cmd.action === "unknown" ? "END" : "learn"))
+      .node("learn", (s) => {
+        learnStep(cineLastAction, s.cmd.action);
+        cineLastAction = s.cmd.action;
+        cineRecentAt = Date.now();
+        const learned = learnNext(s.cmd.action, 3).map((a) => CINE_PHRASE[a]).filter(Boolean);
+        const defaults = ["collage", "add title", "play"];
+        const suggest = [...learned, ...defaults].filter((x, i, arr) => arr.indexOf(x) === i && x !== CINE_PHRASE[s.cmd.action]).slice(0, 4);
+        return { suggest };
+      })
+      .edge("learn", "END");
+
+    async function runCine(text) {
+      const st = await cineGraph.run("parse", { text });
+      if (!st.cmd) return false;
+      if (st.cmd.action === "unknown") { addMsg("jarvis", st.result.text); return true; }
+      addMsg("jarvis", (st.result && st.result.text) || "CineFrame command sent.");
+      if (st.result && st.result.ok === false) logFailure(text, "cine | " + (st.result.text || "failed"));
+      addSuggestions(st.suggest || []);
+      return true;
+    }
+    function addSuggestions(list) {
+      if (!list.length) return;
+      const box = document.getElementById("chatBox");
+      const row = document.createElement("div");
+      row.className = "chips-row";
+      row.style.margin = "4px 0 10px";
+      list.forEach((t) => {
+        const b = document.createElement("button");
+        b.className = "chip"; b.type = "button"; b.textContent = t;
+        b.addEventListener("click", () => { row.remove(); handleSend(t); });
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
 
     // Push-to-talk Mic (Android Chrome safe — no getUserMedia mic lock!)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;

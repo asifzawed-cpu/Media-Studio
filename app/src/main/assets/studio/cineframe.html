@@ -6241,5 +6241,51 @@
 
     window.addEventListener('load', boot);
   </script>
+
+<script>
+/* ASRA voice/tap control. Each action drives an existing control on this page. */
+window.cineCommand = function (raw) {
+  var c = (typeof raw === 'string') ? JSON.parse(raw) : (raw || {});
+  var a = String(c.action || ''), v = String(c.value || ''), low = v.toLowerCase();
+  function click(id) { var el = document.getElementById(id); if (el) { el.click(); return true; } return false; }
+  function setSel(id, val) {
+    var el = document.getElementById(id); if (!el || !val) return false;
+    var o = Array.prototype.find.call(el.options, function (x) { return x.value.toLowerCase() === low || x.text.toLowerCase().indexOf(low) >= 0; });
+    if (!o) return false;
+    el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); return true;
+  }
+  var ok = false;
+  switch (a) {
+    case 'collage': ok = click('mainCollageBtn'); break;
+    case 'title': {
+      var t = document.getElementById('genPromptTitle'), s = document.getElementById('genPromptSub');
+      if (t) t.value = v || 'Welcome';
+      if (s && c.sub) s.value = String(c.sub);
+      ok = click('generateAddSlideBtn'); break;
+    }
+    case 'text-slide': ok = click('quickAddTextSlideBtn'); break;
+    case 'play': ok = click('miniPlay'); break;
+    case 'restart': ok = click('miniRestart'); break;
+    case 'mute': ok = click('miniMute'); break;
+    case 'transition': ok = setSel('startTransitionSelect', v) || setSel('ctrlTransition', v); break;
+    case 'motion': ok = setSel('startAnimationSelect', v) || setSel('ctrlMotion', v); break;
+    case 'rotate-left': ok = click('rotateLeftBtn'); break;
+    case 'rotate-right': ok = click('rotateRightBtn'); break;
+    case 'flip-h': ok = click('flipHBtn'); break;
+    case 'flip-v': ok = click('flipVBtn'); break;
+    case 'duration': {
+      var d = document.getElementById('ctrlDuration');
+      if (d) { d.value = String(Math.max(2, Math.min(15, Number(v) || 4))); d.dispatchEvent(new Event('input', { bubbles: true })); d.dispatchEvent(new Event('change', { bubbles: true })); ok = true; }
+      break;
+    }
+    case 'filter': {
+      var b = Array.prototype.find.call(document.querySelectorAll('#filterPresetsGrid button'), function (x) { return x.textContent.toLowerCase().indexOf(low) >= 0; });
+      if (b) { b.click(); ok = true; }
+      break;
+    }
+  }
+  return JSON.stringify({ ok: ok, action: a });
+};
+</script>
 </body>
 </html>

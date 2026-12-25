@@ -100,6 +100,16 @@ public class CreateActivity extends Activity {
         root.addView(close, lp);
         setContentView(root);
 
+        final String cineCmd = getIntent() != null ? getIntent().getStringExtra("cine_cmd") : null;
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                // ASRA asked for a CineFrame action: run it once the page is ready
+                if (cineCmd != null && cineCmd.startsWith("{")) {
+                    v.evaluateJavascript("window.cineCommand && window.cineCommand(" + cineCmd + ")", null);
+                }
+            }
+        });
         web.loadUrl("file:///android_asset/studio/cineframe.html");
     }
 

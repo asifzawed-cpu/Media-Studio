@@ -2699,6 +2699,12 @@
 
       const runTool = (name, args) => {
         switch (name) {
+          case 'cine': {
+            if (!window.AndroidDirectStorage || typeof AndroidDirectStorage.openCreateVideoWith !== 'function') return { ok: false, text: 'CineFrame works in the Android app.' };
+            const action = String(args.action || '');
+            AndroidDirectStorage.openCreateVideoWith(JSON.stringify({ action, value: String(args.value || ''), sub: String(args.sub || '') }));
+            return { ok: true, text: action === 'open' ? 'Opening CineFrame Studio.' : 'Sent to CineFrame: ' + action + (args.value ? ' ' + args.value : '') + '.' };
+          }
           case 'list_folders': {
             const list = state.folderMeta || [];
             if (!list.length) return { ok: true, text: 'No folders are loaded yet. Open the gallery and allow storage access first.' };
@@ -3042,7 +3048,47 @@
       if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
       return (b / 1073741824).toFixed(2) + ' GB';
     }
+    // Learns repeated steps: after each folder open, suggest the folder that most often came next
+    const ACT_KEY = 'aet.actLog';
+    function actLoad() { try { return JSON.parse(localStorage.getItem(ACT_KEY) || '[]'); } catch (_) { return []; } }
+    function logAct(a) {
+      try {
+        const list = actLoad(); list.push({ a: String(a).slice(0, 120), t: Date.now() });
+        localStorage.setItem(ACT_KEY, JSON.stringify(list.slice(-200)));
+      } catch (_) {}
+      setTimeout(showNextHint, 350);
+    }
+    function nextActions(last, n) {
+      const list = actLoad(); const count = {};
+      for (let i = 0; i < list.length - 1; i++) if (list[i].a === last) { const nx = list[i + 1].a; count[nx] = (count[nx] || 0) + 1; }
+      return Object.entries(count).filter(([, c]) => c >= 2).sort((x, y) => y[1] - x[1]).slice(0, n).map(([k]) => k);
+    }
+    function showNextHint() {
+      const hint = document.getElementById('jarvisHint'); const float = document.getElementById('jarvisFloat');
+      if (!hint || !float) return;
+      if (!hint._wired) {
+        hint._wired = true;
+        hint.addEventListener('click', () => {
+          const name = (hint.dataset.action || '').replace(/^open-folder:/, '');
+          hint.hidden = true;
+          const f = jarvisFolderByName(name);
+          if (f) selectStorageFolder(f, true);
+        });
+      }
+      const list = actLoad(); const last = list.length ? list[list.length - 1].a : '';
+      const next = nextActions(last, 1)[0];
+      if (!next || !next.startsWith('open-folder:')) { hint.hidden = true; return; }
+      hint.textContent = 'Next: open ' + next.slice('open-folder:'.length) + '?';
+      hint.dataset.action = next;
+      const r = float.getBoundingClientRect();
+      hint.style.top = Math.max(8, r.top + r.height / 2 - 18) + 'px';
+      if (r.left > 200) { hint.style.left = 'auto'; hint.style.right = Math.max(8, window.innerWidth - r.left + 10) + 'px'; }
+      else { hint.style.right = 'auto'; hint.style.left = Math.min(window.innerWidth - 200, r.right + 10) + 'px'; }
+      hint.hidden = false;
+      clearTimeout(showNextHint._t); showNextHint._t = setTimeout(() => { hint.hidden = true; }, 7000);
+    }
     function browseTo(id, name, openTray) {
+      logAct('open-folder:' + name);
       state.browseId = id; state.browseName = name; state.openTrayAfterBrowse = !!openTray;
       state.selectedFolders = new Set();
       if (window.AndroidDirectStorage) AndroidDirectStorage.browseFolderAsync(id);
@@ -8508,6 +8554,8 @@
 #jarvisFloat img, .jarvis-thumb-btn img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:block; -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .jarvis-thumb-btn img { width:30px; height:30px; }
 #jarvisOverlay:not([hidden]) ~ #jarvisFloat { z-index: 405; }
+#jarvisHint { position: fixed; z-index: 406; max-width: 62vw; padding: 8px 12px; border-radius: 12px; background: rgba(4,14,26,.94); border: 1px solid rgba(0,240,255,.55); color: #bdf7ff; font-size: 13px; box-shadow: 0 0 14px rgba(0,240,255,.3); cursor: pointer; }
+#jarvisHint[hidden] { display: none; }
 #jarvisOverlay:not([hidden]) ~ #jarvisFloat:not([style*="top"]) { top: 160px; bottom: auto; }
 #jarvisFloat.listening { box-shadow: 0 0 0 4px rgba(255,92,122,.55), 0 0 18px rgba(255,92,122,.55); border-color: #ff5c7a; }
 #jarvisSheet { position: fixed; inset: 0; z-index: 410; background: rgba(2,8,14,.72); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
@@ -8522,6 +8570,7 @@
 #jarvisSheet #jsClose { width: 100%; }
 </style>
 <button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions"><img id="jarvisFloatImg" alt="" draggable="false" /></button>
+<div id="jarvisHint" class="jarvis-hint" hidden></div>
 <div id="jarvisSheet" hidden role="dialog" aria-label="ASRA quick actions">
   <div class="js-card">
     <div class="js-title">Quick action</div>
