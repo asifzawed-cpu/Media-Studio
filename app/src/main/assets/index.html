@@ -1844,6 +1844,7 @@
           <div id="trayFolderTitle" style="font-size:0.92rem;font-weight:700;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📁 Folder</div>
         </div>
         <button id="trayInfoBtn" type="button" title="How to use" class="info-btn">i</button>
+        <button id="trayJarvisBtn" type="button" title="JARVIS assistant" aria-label="Open JARVIS assistant" class="info-btn">🤖</button>
       </div>
       </div>
 
@@ -2587,6 +2588,152 @@
     };
 
     const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
+
+    // ===== JARVIS, opened from the folder tray =====
+    // The assistant page runs in an iframe (name "jarvis-host"). It asks for voice and file actions
+    // by message; this page answers them with the native speech bridge and the storage functions above.
+    function setupJarvis() {
+      const overlay = document.getElementById('jarvisOverlay');
+      const frame = document.getElementById('jarvisFrame');
+      const openBtn = document.getElementById('trayJarvisBtn');
+      const closeBtn = document.getElementById('jarvisCloseBtn');
+      if (!overlay || !frame) return;
+
+      const openJarvis = () => {
+        overlay.hidden = false;
+        if (frame.getAttribute('src') !== 'jarvis/index.html') frame.setAttribute('src', 'jarvis/index.html');
+      };
+      const closeJarvis = () => { overlay.hidden = true; };
+      if (openBtn) openBtn.addEventListener('click', openJarvis);
+      if (closeBtn) closeBtn.addEventListener('click', closeJarvis);
+
+      const toFrame = (msg) => {
+        try { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ src: 'host' }, msg), '*'); } catch (e) {}
+      };
+
+      // Native speech sends its events here (see VoiceBridge.java)
+      window.__jarvisVoice = (event, id, text) => {
+        toFrame({ type: 'voice', event, id, text });
+      };
+
+      const noVoice = (id) => {
+        toFrame({ type: 'voice', event: 'error', id, text: 'unavailable' });
+        toFrame({ type: 'voice', event: 'end', id, text: '' });
+      };
+
+      // File and folder actions requested by JARVIS
+      const runTool = (name, args) => {
+        switch (name) {
+          case 'list_folders': {
+            const list = state.folderMeta || [];
+            if (!list.length) return { ok: true, text: 'No folders are loaded yet. Open the gallery and allow storage access first.' };
+            return { ok: true, text: 'Folders:\n' + list.map((f) => '• ' + f.name).join('\n') };
+          }
+          case 'open_folder': {
+            const f = jarvisFolderByName(args.name);
+            if (!f) return { ok: false, text: 'I could not find a folder called "' + args.name + '".' };
+            browseTo(f.id, f.name, true);
+            overlay.hidden = true; // show the folder tray
+            return { ok: true, text: 'Opening ' + f.name + '.' };
+          }
+          case 'list_files': {
+            if (!state.browse) return { ok: false, text: 'Open a folder first, then ask me to list its files.' };
+            const files = state.browse.files || [];
+            const where = state.browseName || 'This folder';
+            if (!files.length) return { ok: true, text: where + ' has no files.' };
+            const shown = files.slice(0, 40).map((f) => '• ' + f.name + ' (' + (f.sizeFormatted || fmtBytes(f.sizeBytes)) + ')');
+            const more = files.length > 40 ? '\n…and ' + (files.length - 40) + ' more' : '';
+            return { ok: true, text: where + ' · ' + files.length + ' file(s):\n' + shown.join('\n') + more };
+          }
+          case 'search_files': {
+            const input = $('traySearch');
+            if (!input) return { ok: false, text: 'Search is not available here.' };
+            input.value = args.query || '';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            overlay.hidden = true;
+            return { ok: true, text: 'Searching for "' + (args.query || '') + '" in the tray.' };
+          }
+          case 'open_item': {
+            const f = jarvisFileByName(args.name);
+            if (!f) return { ok: false, notFound: true, text: '' };
+            if (!window.AndroidDirectStorage) return { ok: false, text: 'Opening files works in the Media Studio app.' };
+            try {
+              AndroidDirectStorage.openWithExternal(f.contentUri || f.url || '', f.path || '', f.mime || '');
+            } catch (e) {
+              return { ok: false, text: 'I could not open ' + f.name + '.' };
+            }
+            return { ok: true, text: 'Opening ' + f.name + '.' };
+          }
+          case 'read_text': {
+            const f = jarvisFileByName(args.name);
+            if (!f) return { ok: false, text: 'I could not find "' + args.name + '" in this folder.' };
+            const r = docCall('docReadText', f.path || '', f.contentUri || f.url || '');
+            if (!r.ok) return { ok: false, text: 'I cannot read ' + f.name + ' as text. ' + (r.error || '') };
+            const txt = String(r.text || '');
+            return { ok: true, text: f.name + ':\n' + (txt.length > 1500 ? txt.slice(0, 1500) + '…' : txt) };
+          }
+          case 'info_item': {
+            const f = jarvisFileByName(args.name);
+            if (!f) return { ok: false, text: 'I could not find "' + args.name + '" in this folder.' };
+            const when = f.dateMs ? new Date(f.dateMs).toLocaleString() : 'unknown';
+            return { ok: true, text: f.name + '\nSize: ' + (f.sizeFormatted || fmtBytes(f.sizeBytes)) + '\nType: ' + (f.mime || f.type) + '\nDate: ' + when + '\nPath: ' + (f.path || 'not available') };
+          }
+          case 'move_items': {
+            const dest = jarvisFolderByName(args.destination);
+            if (!dest) return { ok: false, text: 'I could not find the folder "' + args.destination + '".' };
+            if (!dest.path) return { ok: false, text: dest.name + ' has no storage path, so I cannot move files into it.' };
+            const files = (args.names || []).map((n) => jarvisFileByName(n)).filter(Boolean).filter((f) => f.path);
+            if (!files.length) return { ok: false, text: 'None of those files are in this folder. Open the folder they are in first.' };
+            const payload = files.map((f) => ({ uri: f.contentUri || '', path: f.path }));
+            const r = docCall('transferMedia', JSON.stringify(payload), dest.path, true);
+            if (!r.ok) return { ok: false, text: 'Not moved: ' + (r.error || 'unknown error') };
+            if (state.browseId !== undefined) browseTo(state.browseId, state.browseName, false);
+            return { ok: true, text: 'Moved ' + (r.done || 0) + ' file(s) to ' + dest.name + (r.failed ? ', ' + r.failed + ' not done' : '') + '.' };
+          }
+          default:
+            return { ok: false, text: 'Unknown request.' };
+        }
+      };
+
+      const jarvisFolderByName = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const list = state.folderMeta || [];
+        return list.find((f) => String(f.name || '').toLowerCase() === q)
+          || list.find((f) => q && String(f.name || '').toLowerCase().includes(q));
+      };
+      const jarvisFileByName = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const files = (state.browse && state.browse.files) || [];
+        return files.find((f) => String(f.name || '').toLowerCase() === q)
+          || files.find((f) => q && String(f.name || '').toLowerCase().includes(q));
+      };
+
+      window.addEventListener('message', (e) => {
+        const d = e.data;
+        if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
+        const V = window.AndroidVoice;
+        if (d.type === 'tool') {
+          const r = runTool(d.name, d.args || {});
+          toFrame({ type: 'tool-result', id: d.id, ok: !!r.ok, text: r.text || '', notFound: !!r.notFound });
+          return;
+        }
+        if (d.type === 'listen') {
+          if (!V) return noVoice(d.id);
+          if (!V.hasMic()) V.requestMic();
+          V.listen(d.lang || 'en-IN', d.id);
+          return;
+        }
+        if (d.type === 'stop') { if (V) V.stopListen(); return; }
+        if (d.type === 'speak') {
+          if (!V) { toFrame({ type: 'voice', event: 'error', id: d.id, text: 'unavailable' }); toFrame({ type: 'voice', event: 'speechdone', id: d.id, text: '' }); return; }
+          V.speak(d.text || '', d.lang || 'en-IN', d.id);
+          return;
+        }
+        if (d.type === 'speakStop') { if (V) V.stopSpeak(); }
+      });
+    }
+    // The overlay markup sits at the end of the page, so wire it once the page is parsed
+    document.addEventListener('DOMContentLoaded', setupJarvis);
 
     window.onDirectStorageScanned = function() {
       const bridge = window.AndroidDirectStorage;
@@ -8118,5 +8265,16 @@
   if (bridge()) paint();
 })();
 </script>
+<style>
+#jarvisOverlay { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; background: #040a14; }
+#jarvisOverlay[hidden] { display: none; }
+#jarvisOverlay .jarvis-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top, 0px)); color: #00F0FF; font-weight: 700; letter-spacing: .04em; }
+#jarvisOverlay .jarvis-bar button { min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(0,240,255,.45); background: rgba(0,240,255,.08); color: #00F0FF; font-size: 1rem; }
+#jarvisOverlay iframe { flex: 1; width: 100%; border: 0; }
+</style>
+<div id="jarvisOverlay" hidden>
+  <div class="jarvis-bar"><span>J.A.R.V.I.S.</span><button id="jarvisCloseBtn" type="button" aria-label="Close JARVIS">✕</button></div>
+  <iframe id="jarvisFrame" name="jarvis-host" title="JARVIS assistant" src="about:blank"></iframe>
+</div>
 </body>
 </html>

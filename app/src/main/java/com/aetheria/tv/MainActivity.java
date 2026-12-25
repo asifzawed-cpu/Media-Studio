@@ -123,6 +123,7 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private StorageBridge bridge;
+    private VoiceBridge voice;
 
     /** Let the system control screen brightness (no per-window override). */
     void useSystemBrightness() {
@@ -185,6 +186,8 @@ public class MainActivity extends Activity {
         pro = new ProAccess(this, () -> evaluate("window.onProChanged && window.onProChanged()"));
         webView.addJavascriptInterface(new ProBridge(), "AndroidBilling");
         webView.addJavascriptInterface(new FaceModels(this), "AndroidFaceModels");
+        voice = new VoiceBridge(this, webView);
+        webView.addJavascriptInterface(voice, "AndroidVoice");
         webView.loadUrl("file:///android_asset/index.html");
     }
 
@@ -282,6 +285,15 @@ public class MainActivity extends Activity {
         if (requestCode == StorageBridge.REQ_PERMS) {
             evaluate("window.onDirectStoragePermissionResult && window.onDirectStoragePermissionResult()");
         }
+        if (requestCode == VoiceBridge.REQ_MIC && voice != null) {
+            voice.onMicResult(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (voice != null) voice.shutdown();
+        super.onDestroy();
     }
 
     @Override
