@@ -622,9 +622,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         </div>
         <div class="card">
           <h3>Not to do</h3>
-          <p class="hint">ASRA refuses these every time, typed or spoken. Untick one to allow it.</p>
+          <p class="hint">ASRA refuses these every time, typed or spoken. The 🔒 rules are permanent. You can add, edit, switch off or remove your own rules; they are kept on this device for every session.</p>
           <div class="cb-list" id="cbNotList"></div>
-          <div class="cb-add"><input id="cbNotAdd" type="text" placeholder="Add something ASRA must not do" /><button class="btn-ghost" id="btnAddNot" type="button">Add</button></div>
+          <h3 style="margin-top:12px;">Add a rule</h3>
+          <div class="cb-add"><input id="cbNotAdd" type="text" placeholder="Name, e.g. Do not post online" /></div>
+          <div class="cb-add"><input id="cbNotWords" type="text" placeholder="Keywords, comma separated" /><button class="btn-ghost" id="btnAddNot" type="button">Add</button></div>
         </div>
       </section>
 
@@ -1483,7 +1485,23 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       { label: "Send messages or emails for me", words: ["send message", "send email", "send a text", "send sms", "whatsapp"] },
       { label: "Change phone settings", words: ["change setting", "factory reset", "turn off wifi", "turn on wifi"] },
     ];
-    if (!Array.isArray(cfg.notToDo)) cfg.notToDo = DEFAULT_NOT.map((x) => ({ label: x.label, words: x.words.slice(), on: true }));
+    // Permanent rules: always on, cannot be edited or removed
+    const PERMANENT_NOT = [
+      { label: "Never delete a folder, by voice or text", re: /\b(delete|remove|erase|wipe|destroy|clear out)\b[^.!?]*\bfolders?\b|\bfolders?\b[^.!?]*\b(delete|remove|erase|wipe|destroy)\b/i },
+      { label: "Never open the Bin or Trash folder for any action", re: /(^|[^a-z])(bin|trash|recycle bin|recycle|recyclebin)(?![a-z])/i },
+    ];
+    const NOT_KEY = "asra_not_to_do_v1";
+    const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    function loadNot() {
+      try { const saved = JSON.parse(localStorage.getItem(NOT_KEY) || "null"); if (Array.isArray(saved)) return saved; } catch (_) {}
+      if (Array.isArray(cfg.notToDo)) return cfg.notToDo;
+      return DEFAULT_NOT.map((x) => ({ label: x.label, words: x.words.slice(), on: true }));
+    }
+    cfg.notToDo = loadNot();
+    function saveNot() {
+      try { localStorage.setItem(NOT_KEY, JSON.stringify(cfg.notToDo)); } catch (_) {}
+      saveCfg();
+    }
     const cbEsc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const KEY_HELP = [
       ["Open folder Camera", "opens that folder in the tray"],
@@ -1503,12 +1521,25 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("cbCustomList").innerHTML = cfg.customCmds.length
         ? cfg.customCmds.map((c, i) => `<div class="cb-row"><span>“${cbEsc(c.say)}” → ${cbEsc(c.does)}</span><button class="btn-ghost" data-del-cmd="${i}" type="button">Remove</button></div>`).join("")
         : '<p class="hint">No custom commands yet.</p>';
-      document.getElementById("cbNotList").innerHTML = cfg.notToDo.map((n, i) => `<label class="cb-row"><input type="checkbox" data-not="${i}" ${n.on ? "checked" : ""} /><span>${cbEsc(n.label)}</span></label>`).join("");
+      renderNotList();
     }
-    // Returns the Not to do item a command falls under, or ""
+    function renderNotList() {
+      const locked = PERMANENT_NOT.map((p) => `<div class="cb-row nt-locked"><span>🔒 ${cbEsc(p.label)}</span></div>`).join("");
+      const rows = cfg.notToDo.map((n, i) => `<div class="nt-item">
+          <label class="cb-row"><input type="checkbox" data-nt="on" data-i="${i}" ${n.on ? "checked" : ""} /><span>On</span></label>
+          <input type="text" data-nt="label" data-i="${i}" value="${cbEsc(n.label)}" />
+          <input type="text" data-nt="words" data-i="${i}" value="${cbEsc((n.words || []).join(", "))}" placeholder="keywords, comma separated" />
+          <div class="cb-add"><button class="btn-ghost" data-nt="remove" data-i="${i}" type="button">Remove</button></div>
+        </div>`).join("");
+      document.getElementById("cbNotList").innerHTML = locked + rows;
+    }
+    // Returns the Not to do rule a command falls under, or ""
     function notToDoHit(text) {
-      const low = String(text || "").toLowerCase();
-      const hit = cfg.notToDo.find((n) => n.on && (n.words || []).some((w) => w && low.includes(w)));
+      const raw = String(text || "");
+      const perm = PERMANENT_NOT.find((p) => p.re.test(raw));
+      if (perm) return perm.label;
+      const low = raw.toLowerCase();
+      const hit = cfg.notToDo.find((n) => n.on && (n.words || []).some((w) => w && new RegExp("(^|[^a-z0-9])" + escRe(w) + "(?![a-z0-9])", "i").test(low)));
       return hit ? hit.label : "";
     }
     // A custom keyword command maps what is said to an action
@@ -1531,17 +1562,31 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (!b) return;
       cfg.customCmds.splice(Number(b.dataset.delCmd), 1); saveCfg(); renderCommandBase();
     });
-    document.getElementById("cbNotList").addEventListener("change", (e) => {
-      const i = Number(e.target.dataset.not);
-      if (Number.isNaN(i) || !cfg.notToDo[i]) return;
-      cfg.notToDo[i].on = e.target.checked; saveCfg();
+    const ntList = document.getElementById("cbNotList");
+    ntList.addEventListener("change", (e) => {
+      const el = e.target;
+      const item = cfg.notToDo[Number(el.dataset.i)];
+      if (!item || !el.dataset.nt) return;
+      if (el.dataset.nt === "on") item.on = el.checked;
+      if (el.dataset.nt === "label") item.label = el.value.trim() || item.label;
+      if (el.dataset.nt === "words") {
+        const words = el.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+        if (words.length) item.words = words;
+      }
+      saveNot(); renderNotList();
+    });
+    ntList.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-nt='remove']");
+      if (!b) return;
+      cfg.notToDo.splice(Number(b.dataset.i), 1); saveNot(); renderNotList();
     });
     document.getElementById("btnAddNot").addEventListener("click", () => {
-      const v = document.getElementById("cbNotAdd").value.trim().toLowerCase();
-      if (!v) return;
-      cfg.notToDo.push({ label: "Do not: " + v, words: [v], on: true }); saveCfg();
-      document.getElementById("cbNotAdd").value = "";
-      renderCommandBase();
+      const label = document.getElementById("cbNotAdd").value.trim();
+      const words = document.getElementById("cbNotWords").value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+      if (!label || !words.length) { addMsg("jarvis", "Type a name and at least one keyword for the Not to do rule."); return; }
+      cfg.notToDo.push({ label: label, words: words, on: true }); saveNot();
+      document.getElementById("cbNotAdd").value = ""; document.getElementById("cbNotWords").value = "";
+      renderNotList();
     });
     document.getElementById("btnOpenGraph").addEventListener("click", () => {
       document.getElementById("view-graph").classList.add("active");

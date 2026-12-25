@@ -2686,6 +2686,9 @@
         }
         return found;
       };
+      // Permanent rule: the Bin / Trash folder is never opened or listed
+      const JARVIS_PROTECTED = /(^|[\/\s._-])(bin|trash|recycle|recyclebin|\.trash|\.recycle)([\/\s._-]|$)/i;
+      const BIN_MSG = 'I will not open the Bin or Trash folder.';
       const docList = () => ((state.browse && state.browse.files) || []).filter((f) => docKind(f));
 
       const runTool = (name, args) => {
@@ -2697,10 +2700,13 @@
           }
           case 'open_folder': {
             const want = String(args.name || '').trim();
+            if (JARVIS_PROTECTED.test(want)) return { ok: false, text: BIN_MSG };
             const f = jarvisFolderByName(want);
+            if (f && JARVIS_PROTECTED.test(f.path || f.name)) return { ok: false, text: BIN_MSG };
             const deepList = f ? [] : findFoldersDeep(want);
             const deep = deepList.find((x) => x.name.toLowerCase() === want.toLowerCase()) || deepList[0];
             if (!f && !deep) return { ok: false, text: 'I could not find a folder called "' + want + '".' };
+            if (deep && JARVIS_PROTECTED.test(deep.path)) return { ok: false, text: BIN_MSG };
             overlay.hidden = true; // minimise ASRA to the floating icon and show the folder
             if (f) selectStorageFolder(f, true);
             else browseTo(deep.path, deep.name, true);
@@ -2709,8 +2715,8 @@
           case 'find_folders': {
             const want = String(args.query || '').trim();
             const q = want.toLowerCase();
-            const top = (state.folderMeta || []).filter((f) => q && String(f.name || '').toLowerCase().includes(q)).map((f) => f.name);
-            const deep = findFoldersDeep(want).map((x) => x.name);
+            const top = (state.folderMeta || []).filter((f) => q && String(f.name || '').toLowerCase().includes(q) && !JARVIS_PROTECTED.test(f.path || f.name)).map((f) => f.name);
+            const deep = findFoldersDeep(want).filter((x) => !JARVIS_PROTECTED.test(x.path)).map((x) => x.name);
             const names = [...new Set([...top, ...deep])];
             if (!names.length) return { ok: false, text: 'I did not find a folder with "' + want + '" in its name.' };
             return { ok: true, options: names, text: 'I found ' + names.length + ' folder(s):\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\nShall I open the first one? Say yes, or type its number.' };
@@ -2736,6 +2742,7 @@
             // Built-in viewers first: documents open in the document viewer, photos and videos in Stage
             const f = jarvisFileByName(args.name);
             if (!f) return { ok: false, notFound: true, text: '' };
+            if (JARVIS_PROTECTED.test(f.path || '')) return { ok: false, text: BIN_MSG };
             overlay.hidden = true;
             if (docKind(f)) {
               openDoc(f);
@@ -2787,6 +2794,7 @@
             let destPath = dest && dest.path ? dest.path : '';
             if (!destPath) destPath = findFolderPathByName(args.destination);
             if (!destPath) return { ok: false, text: 'I could not find a folder called "' + args.destination + '" on this phone.' };
+            if (JARVIS_PROTECTED.test(destPath)) return { ok: false, text: BIN_MSG };
             const files = (args.names || []).map((n) => jarvisFileByName(n)).filter(Boolean).filter((f) => f.path);
             if (!files.length) return { ok: false, text: 'None of those files are in this folder. Open the folder they are in first.' };
             const payload = files.map((f) => ({ uri: f.contentUri || '', path: f.path }));
