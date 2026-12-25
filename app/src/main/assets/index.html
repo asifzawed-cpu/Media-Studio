@@ -1844,7 +1844,7 @@
           <div id="trayFolderTitle" style="font-size:0.92rem;font-weight:700;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📁 Folder</div>
         </div>
         <button id="trayInfoBtn" type="button" title="How to use" class="info-btn">i</button>
-        <button id="trayJarvisBtn" type="button" title="ASRA assistant" aria-label="Open ASRA assistant" class="info-btn">🤖</button>
+        <button id="trayJarvisBtn" type="button" title="ASRA assistant" aria-label="Open ASRA assistant" class="info-btn jarvis-thumb-btn"><img id="trayJarvisImg" alt="" /></button>
       </div>
       </div>
 
@@ -2599,6 +2599,13 @@
       const closeBtn = document.getElementById('jarvisCloseBtn');
       const float = document.getElementById('jarvisFloat');
       const sheet = document.getElementById('jarvisSheet');
+      // Anime face on the floating icon and tray button (thumbnails of ASRA's own anime faces)
+      const JARVIS_THUMBS = {"anime-girl": "data:image/jpeg;base64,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", "anime-boy": "data:image/jpeg;base64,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"};
+      const setAvatar = (style) => {
+        const src = JARVIS_THUMBS[style] || JARVIS_THUMBS['anime-girl'];
+        ['jarvisFloatImg', 'trayJarvisImg'].forEach((id) => { const im = document.getElementById(id); if (im) im.src = src; });
+      };
+      setAvatar('anime-girl');
       if (!overlay || !frame) return;
 
       let frameReady = false;
@@ -2660,6 +2667,25 @@
         }
         return '';
       };
+      // Finds every folder whose name contains the text, a few levels deep on the phone
+      const findFoldersDeep = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const found = [];
+        if (!q) return found;
+        const queueDirs = [{ path: '/storage/emulated/0', depth: 0 }];
+        let calls = 0;
+        while (queueDirs.length && calls < 120 && found.length < 20) {
+          const cur = queueDirs.shift();
+          calls++;
+          const r = docCall('transferListFolder', cur.path);
+          if (!r.ok) continue;
+          for (const sub of (r.folders || [])) {
+            if (String(sub.name || '').toLowerCase().includes(q)) found.push({ name: sub.name, path: sub.path });
+            if (cur.depth < 3) queueDirs.push({ path: sub.path, depth: cur.depth + 1 });
+          }
+        }
+        return found;
+      };
       const docList = () => ((state.browse && state.browse.files) || []).filter((f) => docKind(f));
 
       const runTool = (name, args) => {
@@ -2670,11 +2696,24 @@
             return { ok: true, text: 'Folders:\n' + list.map((f) => '• ' + f.name).join('\n') };
           }
           case 'open_folder': {
-            const f = jarvisFolderByName(args.name);
-            if (!f) return { ok: false, text: 'I could not find a folder called "' + args.name + '".' };
-            browseTo(f.id, f.name, true);
-            overlay.hidden = true; // show the folder tray
-            return { ok: true, text: 'Opening ' + f.name + '.' };
+            const want = String(args.name || '').trim();
+            const f = jarvisFolderByName(want);
+            const deepList = f ? [] : findFoldersDeep(want);
+            const deep = deepList.find((x) => x.name.toLowerCase() === want.toLowerCase()) || deepList[0];
+            if (!f && !deep) return { ok: false, text: 'I could not find a folder called "' + want + '".' };
+            overlay.hidden = true; // minimise ASRA to the floating icon and show the folder
+            if (f) selectStorageFolder(f, true);
+            else browseTo(deep.path, deep.name, true);
+            return { ok: true, text: 'Opening ' + (f ? f.name : deep.name) + '.' };
+          }
+          case 'find_folders': {
+            const want = String(args.query || '').trim();
+            const q = want.toLowerCase();
+            const top = (state.folderMeta || []).filter((f) => q && String(f.name || '').toLowerCase().includes(q)).map((f) => f.name);
+            const deep = findFoldersDeep(want).map((x) => x.name);
+            const names = [...new Set([...top, ...deep])];
+            if (!names.length) return { ok: false, text: 'I did not find a folder with "' + want + '" in its name.' };
+            return { ok: true, options: names, text: 'I found ' + names.length + ' folder(s):\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n') + '\nShall I open the first one? Say yes, or type its number.' };
           }
           case 'list_files': {
             if (!state.browse) return { ok: false, text: 'Open a folder first, then ask me to list its files.' };
@@ -2766,6 +2805,7 @@
         const d = e.data;
         if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
         const V = window.AndroidVoice;
+        if (d.type === 'avatar') { setAvatar(d.style); return; }
         if (d.type === 'ready') {
           frameReady = true;
           while (queue.length) toFrame(queue.shift());
@@ -8441,6 +8481,8 @@
 </div>
 <style>
 #jarvisFloat { position: fixed; right: 12px; bottom: 96px; z-index: 390; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(0,240,255,.6); background: radial-gradient(circle at 35% 30%, #0b3a4a, #04131c); color: #00F0FF; font-size: 26px; line-height: 1; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 16px rgba(0,240,255,.35); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; padding: 0; }
+#jarvisFloat img, .jarvis-thumb-btn img { width:100%; height:100%; border-radius:50%; object-fit:cover; display:block; }
+.jarvis-thumb-btn img { width:30px; height:30px; }
 #jarvisFloat.listening { box-shadow: 0 0 0 4px rgba(255,92,122,.55), 0 0 18px rgba(255,92,122,.55); border-color: #ff5c7a; }
 #jarvisSheet { position: fixed; inset: 0; z-index: 410; background: rgba(2,8,14,.72); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
 #jarvisSheet[hidden] { display: none; }
@@ -8453,7 +8495,7 @@
 #jarvisSheet .js-custom button, #jarvisSheet #jsClose { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(0,240,255,.5); background: transparent; color: #00F0FF; }
 #jarvisSheet #jsClose { width: 100%; }
 </style>
-<button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions">🤖</button>
+<button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions"><img id="jarvisFloatImg" alt="" /></button>
 <div id="jarvisSheet" hidden role="dialog" aria-label="ASRA quick actions">
   <div class="js-card">
     <div class="js-title">Quick action</div>

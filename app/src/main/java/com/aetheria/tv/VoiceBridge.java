@@ -171,13 +171,19 @@ public class VoiceBridge {
                 return "not-allowed";
             case SpeechRecognizer.ERROR_AUDIO:
             case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
-                return "audio-capture";
+                return "busy";
             case SpeechRecognizer.ERROR_NETWORK:
             case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
             case SpeechRecognizer.ERROR_SERVER:
                 return "network";
             case SpeechRecognizer.ERROR_CLIENT:
                 return "aborted";
+            case 10: // ERROR_TOO_MANY_REQUESTS
+            case 11: // ERROR_SERVER_DISCONNECTED
+                return "network";
+            case 12: // ERROR_LANGUAGE_NOT_SUPPORTED
+            case 13: // ERROR_LANGUAGE_UNAVAILABLE
+                return "language";
             default:
                 return "unknown";
         }
