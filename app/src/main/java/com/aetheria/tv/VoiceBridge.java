@@ -112,7 +112,9 @@ public class VoiceBridge {
 
     // ---------- speech recognition (must run on the UI thread) ----------
 
-    private void startListen(String lang, final String reqId) {
+    private int netRetry = 0;
+
+    private void startListen(final String lang, final String reqId) {
         if (!SpeechRecognizer.isRecognitionAvailable(act)) {
             emit("error", reqId, "unavailable");
             emit("end", reqId, "");
@@ -142,13 +144,21 @@ public class VoiceBridge {
             @Override
             public void onResults(Bundle results) {
                 ArrayList<String> l = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                netRetry = 0;
                 emit("final", reqId, (l == null || l.isEmpty()) ? "" : l.get(0));
                 emit("end", reqId, "");
             }
 
             @Override
             public void onError(int error) {
-                emit("error", reqId, errorName(error));
+                String name = errorName(error);
+                if ("network".equals(name) && netRetry < 1) {
+                    netRetry++;
+                    act.runOnUiThread(() -> startListen(lang, reqId));
+                    return;
+                }
+                netRetry = 0;
+                emit("error", reqId, name);
                 emit("end", reqId, "");
             }
         });
@@ -158,6 +168,7 @@ public class VoiceBridge {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (lang == null || lang.isEmpty()) ? "en-IN" : lang);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
         rec.startListening(i);
     }
 

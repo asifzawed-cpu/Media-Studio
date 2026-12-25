@@ -2638,11 +2638,13 @@
       // ----- file tools -----
       const docKind = (f) => DOC_KIND_BY_EXT[docExt(f)] || '';
       const fileName = (args) => String((args && args.name) || '').trim();
+      // Names match ignoring case, spaces, punctuation and a plural "s" (so "downloads" finds "Download")
+      const jarvisNorm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
       const jarvisFolderByName = (name) => {
-        const q = String(name || '').trim().toLowerCase();
+        const q = jarvisNorm(name);
         const list = state.folderMeta || [];
-        return list.find((f) => String(f.name || '').toLowerCase() === q)
-          || list.find((f) => q && String(f.name || '').toLowerCase().includes(q));
+        if (!q) return null;
+        return list.find((f) => jarvisNorm(f.name) === q) || list.find((f) => jarvisNorm(f.name).includes(q)) || null;
       };
       const jarvisFileByName = (name) => {
         const q = String(name || '').trim().toLowerCase();
@@ -2672,22 +2674,26 @@
         const q = String(name || '').trim().toLowerCase();
         const found = [];
         if (!q) return found;
+        const SKIP = /^(android|\.|lost\.dir)/i;
+        const PRIORITY = ['DCIM', 'Pictures', 'Download', 'Documents', 'Movies', 'Music', 'WhatsApp'];
         const queueDirs = [{ path: '/storage/emulated/0', depth: 0 }];
         let calls = 0;
-        while (queueDirs.length && calls < 120 && found.length < 20) {
+        while (queueDirs.length && calls < 60 && found.length < 20) {
           const cur = queueDirs.shift();
           calls++;
           const r = docCall('transferListFolder', cur.path);
           if (!r.ok) continue;
-          for (const sub of (r.folders || [])) {
+          const subs = (r.folders || []).filter((x) => !SKIP.test(String(x.name || '')));
+          subs.sort((a, b) => (PRIORITY.includes(b.name) ? 1 : 0) - (PRIORITY.includes(a.name) ? 1 : 0));
+          for (const sub of subs) {
             if (String(sub.name || '').toLowerCase().includes(q)) found.push({ name: sub.name, path: sub.path });
-            if (cur.depth < 3) queueDirs.push({ path: sub.path, depth: cur.depth + 1 });
+            if (cur.depth < 2) queueDirs.push({ path: sub.path, depth: cur.depth + 1 });
           }
         }
         return found;
       };
       // Permanent rule: the Bin / Trash folder is never opened or listed
-      const JARVIS_PROTECTED = /(^|[\/\s._-])(bin|trash|recycle|recyclebin|\.trash|\.recycle)([\/\s._-]|$)/i;
+      const JARVIS_PROTECTED = /(^|\/)(\.?trash|bin|recycle|recyclebin|\.recycle)(\/|$)/i;
       const BIN_MSG = 'I will not open the Bin or Trash folder.';
       const docList = () => ((state.browse && state.browse.files) || []).filter((f) => docKind(f));
 
@@ -2703,13 +2709,22 @@
             if (JARVIS_PROTECTED.test(want)) return { ok: false, text: BIN_MSG };
             const f = jarvisFolderByName(want);
             if (f && JARVIS_PROTECTED.test(f.path || f.name)) return { ok: false, text: BIN_MSG };
-            const deepList = f ? [] : findFoldersDeep(want);
-            const deep = deepList.find((x) => x.name.toLowerCase() === want.toLowerCase()) || deepList[0];
+            let deep = null;
+            if (!f) {
+              state.jarvisFolderCache = state.jarvisFolderCache || {};
+              deep = state.jarvisFolderCache[jarvisNorm(want)] || null;
+              if (!deep) {
+                const list = findFoldersDeep(want);
+                deep = list.find((x) => jarvisNorm(x.name) === jarvisNorm(want)) || list[0] || null;
+                if (deep) state.jarvisFolderCache[jarvisNorm(want)] = deep;
+              }
+            }
             if (!f && !deep) return { ok: false, text: 'I could not find a folder called "' + want + '".' };
             if (deep && JARVIS_PROTECTED.test(deep.path)) return { ok: false, text: BIN_MSG };
             overlay.hidden = true; // minimise ASRA to the floating icon and show the folder
-            if (f) selectStorageFolder(f, true);
-            else browseTo(deep.path, deep.name, true);
+            if (f) selectStorageFolder(f, true); else browseTo(deep.path, deep.name, true);
+            // safety net: if the folder content did not appear, show it anyway
+            setTimeout(() => { const ov = $('folderTrayOverlay'); if (ov && !ov.classList.contains('open')) openFolderTray(); }, 1500);
             return { ok: true, text: 'Opening ' + (f ? f.name : deep.name) + '.' };
           }
           case 'find_folders': {
