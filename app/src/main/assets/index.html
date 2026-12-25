@@ -1448,6 +1448,18 @@
     .how-dd { margin: 6px 4px 8px; font-size: .8rem; color: #cfe9ff; }
     .how-dd summary { cursor: pointer; color: var(--accent); font-weight: 600; }
     .how-dd p { margin: 6px 2px 0; line-height: 1.5; }
+    .adv-item.open > .adv-item-body { display: block !important; padding: 10px 12px 12px; }
+    .menu-accordion { position: relative; }
+    .menu-acc-i { position: absolute; right: 46px; top: 9px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(8,16,30,.55); color: var(--accent); font-weight: 800; cursor: pointer; }
+    .how-pop { position: fixed; inset: 0; z-index: 480; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2,6,14,.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .how-pop[hidden] { display: none; }
+    .how-card { width: min(92vw, 460px); max-height: 74vh; display: flex; flex-direction: column; border-radius: 22px; background: rgba(8,16,30,.30); border: 1px solid rgba(var(--accent-rgb),.45); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 18px 50px rgba(0,0,0,.55); color: #eef6ff; }
+    .how-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.12); }
+    .how-head strong { color: var(--accent); }
+    .how-x { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: transparent; color: #eef6ff; cursor: pointer; }
+    .how-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 18px; font-size: .9rem; line-height: 1.55; }
+    .how-body p { margin: 0 0 12px; }
+    .how-body b { color: var(--accent); }
     .mm-branch ul { margin: 0; padding-left: 18px; color: #cfe9ff; font-size: 0.86rem; line-height: 1.55; }
     .props-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .props-card { width: min(92vw, 440px); max-height: 82vh; overflow-y: auto; background: #0b1324; border: 1px solid rgba(var(--accent-rgb),0.45); border-radius: 16px; padding: 14px; color: #e6f7ff; }
@@ -3077,7 +3089,8 @@
         hint.addEventListener('click', () => {
           const name = (hint.dataset.action || '').replace(/^open-folder:/, '');
           hint.hidden = true;
-          const f = jarvisFolderByName(name);
+          const want = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const f = (state.folderMeta || []).find(x => String(x.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === want);
           if (f) selectStorageFolder(f, true);
         });
       }
@@ -7294,7 +7307,8 @@
       body.append(lock);
 
       // Files already locked
-      let inside = []; try { inside = JSON.parse(b.vaultList()) || []; } catch (e) { inside = []; }
+      let inside = []; try { inside = JSON.parse(b.vaultList()); } catch (e) { inside = []; }
+      if (!Array.isArray(inside)) inside = [];
       const insideSel = new Set();
       body.append(el('div', 'adv-hint', `In the locked folder: ${inside.length}`));
       const insideList = el('div', 'bin-list');
@@ -7459,8 +7473,17 @@
       $('advScrim').onclick = closeAdvAndMenu;
       document.querySelectorAll('.adv-item-head').forEach(h => {
         h.addEventListener('click', () => {
-          const title = h.textContent.replace(/[›▼]\s*$/, '').trim();
-          openAdvSheet(h.dataset.adv, title);
+          const item = h.closest('.adv-item');
+          const list = item.parentElement;
+          const willOpen = !item.classList.contains('open');
+          list.querySelectorAll('.adv-item.open').forEach(x => { if (x !== item) x.classList.remove('open'); });
+          item.classList.toggle('open', willOpen);
+          if (!willOpen) return;
+          const body = item.querySelector('.adv-item-body');
+          if (body && !body.dataset.rendered) {
+            body.dataset.rendered = '1';
+            if (h.dataset.adv !== 'video' && ADV_RENDER[h.dataset.adv]) ADV_RENDER[h.dataset.adv](body);
+          }
         });
       });
     });
@@ -8413,7 +8436,6 @@
     $('trayInfoBtn').onclick = () => { renderGuide(); $('guideOverlay').hidden = false; };
     $('drawerInfoBtn').onclick = () => { renderGuide(); $('guideOverlay').hidden = false; };
 
-    // "How to use" dropdown on every drawer list and every advanced option
     const HOW = {
       'menu:games': 'Tic-Tac-Toe, 2048 and Memory Match. Open a game from this list and play.',
       'menu:video': 'Advanced Gallery Manager: Video Creator, storage cleanup, the private locked folder, search in plain words, backup and the accessibility pack. Tap an option to open it.',
@@ -8432,21 +8454,47 @@
       'adv:backup': 'Backup you control: tick what to back up, save it to a file you choose (such as Google Drive), and restore later. Nothing is sent to us. Bin and private locked files are not included.',
       'adv:a11y': 'Accessibility pack: read-aloud and screen-reader labels. Read aloud works in the document viewer; the rest is still being finished.',
     };
-    function addHow(anchorEl, key, where) {
-      const text = HOW[key];
-      if (!text || !anchorEl) return;
-      const d = document.createElement('details');
-      d.className = 'how-dd';
-      d.innerHTML = '<summary>ⓘ How to use this</summary><p></p>';
-      d.querySelector('p').textContent = text;
-      if (where === 'after') anchorEl.insertAdjacentElement('afterend', d); else anchorEl.prepend(d);
+    // "i" opens a glass pop-up (scrollable) with the instructions for that menu
+    function openHow(key, title) {
+      let pop = document.getElementById('howPop');
+      if (!pop) {
+        pop = document.createElement('div');
+        pop.id = 'howPop';
+        pop.className = 'how-pop';
+        pop.hidden = true;
+        pop.innerHTML = '<div class="how-card" role="dialog" aria-modal="true"><div class="how-head"><strong></strong><button type="button" class="how-x" aria-label="Close">✕</button></div><div class="how-body"></div></div>';
+        pop.addEventListener('click', (e) => { if (e.target === pop || e.target.classList.contains('how-x')) pop.hidden = true; });
+        document.body.appendChild(pop);
+      }
+      pop.querySelector('.how-head strong').textContent = title;
+      const body = pop.querySelector('.how-body');
+      body.innerHTML = '';
+      const parts = key === 'menu:video'
+        ? [['🎬 Video Creator', 'adv:video'], ['🧹 Storage cleanup', 'adv:cleanup'], ['🔒 Private locked folder', 'adv:lock'], ['🔎 Search in plain words', 'adv:search'], ['☁️ Backup you control', 'adv:backup'], ['♿ Accessibility pack', 'adv:a11y']]
+        : [[title, key]];
+      parts.forEach(([label, k]) => {
+        const p = document.createElement('p');
+        const b = document.createElement('b');
+        b.textContent = label;
+        p.appendChild(b);
+        p.appendChild(document.createElement('br'));
+        p.appendChild(document.createTextNode(HOW[k] || ''));
+        body.appendChild(p);
+      });
+      pop.hidden = false;
+      body.scrollTop = 0;
     }
     document.querySelectorAll('.menu-accordion[data-menu]').forEach(m => {
-      if (m.dataset.menu !== 'help') addHow(m.querySelector('.menu-acc-body'), 'menu:' + m.dataset.menu, 'prepend');
-    });
-    document.querySelectorAll('.adv-item').forEach(it => {
-      const h = it.querySelector('.adv-item-head');
-      if (h) addHow(h, 'adv:' + h.dataset.adv, 'after');
+      if (m.dataset.menu === 'help') return;
+      const header = m.querySelector('.menu-acc-header');
+      const title = header ? header.textContent.replace(/[▼▲]\s*$/, '').trim() : 'How to use';
+      const i = document.createElement('button');
+      i.type = 'button';
+      i.className = 'menu-acc-i';
+      i.textContent = 'i';
+      i.setAttribute('aria-label', 'How to use: ' + title);
+      i.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openHow('menu:' + m.dataset.menu, title); });
+      m.prepend(i);
     });
     $('guideCloseBtn').onclick = () => { $('guideOverlay').hidden = true; };
 
