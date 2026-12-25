@@ -614,6 +614,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           </div>
         </div>
         <div class="card">
+          <h3>Automations</h3>
+          <p class="hint">Record a repeated task by text or voice: say "start recording automation Morning", give the steps, then "stop recording". Run it later with "run Morning".</p>
+          <div class="cb-list" id="autoList"></div>
+        </div>
+        <div class="card">
           <h3>Custom keyword commands</h3>
           <label class="field">When I say<input id="cbSay" type="text" placeholder="e.g. good morning" /></label>
           <label class="field">ASRA does<input id="cbDoes" type="text" placeholder="e.g. check battery" /></label>
@@ -1448,6 +1453,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const d = e.data;
       if (!d || d.src !== "host") return;
       if (d.type === "control" && d.action === "mic") document.getElementById("btnMic").click();
+      if (d.type === "control" && d.action === "tab") switchTab(d.tab || "hud");
       if (d.type === "run" && d.text) handleSend(d.text);
     });
 
@@ -1456,10 +1462,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (!clean) return;
       document.getElementById("userInput").value = "";
       addMsg("user", clean);
+      const autoCmd = automationCommand(clean);
+      if (autoCmd) { await autoCmd.run(); return; }
       const custom = customCmdFor(clean);
       if (custom) clean = custom;
       const blocked = notToDoHit(clean);
       if (blocked) { addMsg("jarvis", "I won't do that. It is on your Not to do list: " + blocked + ". You can change this in Command Base."); return; }
+      if (autoRec && !autoRunning) { autoRec.steps.push(clean); addMsg("jarvis", "Recorded step " + autoRec.steps.length + "."); }
       if (await tryHostCommand(clean)) return;
       setAvatarMode("listening", "THINKING · LANGGRAPH...");
       await jarvisGraph.invoke({ userInput: clean, history });
@@ -1519,6 +1528,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       ["Info holiday.mp4", "size, type, date and path"],
       ["Move a.jpg, b.jpg to Backup", "moves files to a folder on the phone"],
       ["Battery · time · vibrate · YouTube", "phone actions"],
+      ["Start recording automation Morning · stop recording", "records your text or voice steps"],
+      ["Run automation Morning · stop automation", "repeats the steps, or stops them"],
       ["Help", "lists what ASRA can do"],
     ];
     function renderCommandBase() {
@@ -1603,6 +1614,86 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("view-graph").classList.remove("active");
     });
     renderCommandBase();
+
+    // ----- Automations: record a repeated task by text or voice, then run it by name -----
+    const AUTO_KEY = "asra_automations_v1";
+    let autos = [];
+    try { const saved = JSON.parse(localStorage.getItem(AUTO_KEY) || "[]"); if (Array.isArray(saved)) autos = saved; } catch (_) {}
+    let autoRec = null;      // { name, steps } while recording
+    let autoRunning = false;
+    let autoStop = false;
+    function saveAutos() { try { localStorage.setItem(AUTO_KEY, JSON.stringify(autos)); } catch (_) {} }
+    function autoFind(name) {
+      const q = String(name || "").trim().toLowerCase();
+      if (!q) return null;
+      return autos.find((a) => a.name.toLowerCase() === q) || autos.find((a) => a.name.toLowerCase().includes(q)) || null;
+    }
+    function startAutoRec(name) {
+      if (autoRec) return 'I am already recording "' + autoRec.name + '". Say "stop recording" to save it.';
+      autoRec = { name: name || "Automation " + (autos.length + 1), steps: [] };
+      return 'Recording "' + autoRec.name + '". Give me the steps by text or voice, then say "stop recording".';
+    }
+    function stopAutoRec() {
+      if (!autoRec) return "I am not recording an automation.";
+      const a = autoRec;
+      autoRec = null;
+      if (!a.steps.length) return 'Nothing was recorded, so "' + a.name + '" was not saved.';
+      const i = autos.findIndex((x) => x.name.toLowerCase() === a.name.toLowerCase());
+      if (i >= 0) autos[i] = a; else autos.push(a);
+      saveAutos(); renderAutos();
+      return 'Saved "' + a.name + '" with ' + a.steps.length + ' step(s). Say "run ' + a.name + '" to repeat it.';
+    }
+    function listAutosText() {
+      if (!autos.length) return 'No automations yet. Say "start recording automation" to make one.';
+      return "Your automations:\n" + autos.map((a, i) => (i + 1) + ". " + a.name + " (" + a.steps.length + " steps)").join("\n");
+    }
+    async function runAutomation(a) {
+      if (autoRunning) { addMsg("jarvis", "An automation is already running. Say stop automation to stop it."); return; }
+      autoRunning = true; autoStop = false;
+      addMsg("jarvis", 'Running "' + a.name + '" (' + a.steps.length + " steps).");
+      try {
+        for (let i = 0; i < a.steps.length && !autoStop; i++) {
+          addMsg("jarvis", "Step " + (i + 1) + " of " + a.steps.length + ": " + a.steps[i]);
+          await handleSend(a.steps[i]);
+          await new Promise((r) => setTimeout(r, 700));
+        }
+      } finally {
+        autoRunning = false;
+      }
+      addMsg("jarvis", autoStop ? 'Stopped "' + a.name + '".' : 'Finished "' + a.name + '".');
+      autoStop = false;
+    }
+    // Returns { run } when the text is an automation command, otherwise null
+    function automationCommand(text) {
+      const t = String(text || "").trim().replace(/\s+/g, " ");
+      let m;
+      if ((m = t.match(/^(?:start|begin|new)\s+(?:a\s+)?(?:recording|record)(?:\s+(?:an?\s+)?automation)?\s*(?:(?:called|named)\s+)?(.*)$/i)) || (m = t.match(/^record(?:ing)?\s+(?:an?\s+)?automation\s*(?:(?:called|named)\s+)?(.*)$/i))) {
+        const name = (m[1] || "").trim();
+        return { run: () => addMsg("jarvis", startAutoRec(name)) };
+      }
+      if (/^(stop|finish|end|save)\s+(?:the\s+)?(?:recording|automation)$/i.test(t)) return { run: () => addMsg("jarvis", stopAutoRec()) };
+      if (/^(stop|cancel)\s+(?:the\s+)?automation$/i.test(t)) return { run: () => { if (autoRunning) autoStop = true; else addMsg("jarvis", "No automation is running."); } };
+      if (/^(list|show)\s+(?:my\s+|all\s+(?:the\s+)?)?automations?$/i.test(t)) return { run: () => addMsg("jarvis", listAutosText()) };
+      if ((m = t.match(/^(?:run|play|repeat|do)\s+(?:the\s+)?(?:automation\s+)?(.+?)(?:\s+automation)?$/i))) {
+        const a = autoFind(m[1]);
+        if (a) return { run: () => runAutomation(a) };
+      }
+      return null;
+    }
+    function renderAutos() {
+      const el = document.getElementById("autoList");
+      if (!el) return;
+      el.innerHTML = autos.length
+        ? autos.map((a, i) => `<div class="cb-row"><span><b>${cbEsc(a.name)}</b> · ${a.steps.length} steps</span><button class="btn-ghost" data-auto-run="${i}" type="button">Run</button><button class="btn-ghost" data-auto-del="${i}" type="button">Delete</button></div>`).join("")
+        : '<p class="hint">No automations yet.</p>';
+    }
+    document.getElementById("autoList").addEventListener("click", (e) => {
+      const r = e.target.closest("[data-auto-run]");
+      const d = e.target.closest("[data-auto-del]");
+      if (r) { const a = autos[Number(r.dataset.autoRun)]; if (a) { switchTab("hud"); runAutomation(a); } }
+      if (d) { autos.splice(Number(d.dataset.autoDel), 1); saveAutos(); renderAutos(); }
+    });
+    renderAutos();
 
     document.getElementById("btnSend").addEventListener("click", () => handleSend(document.getElementById("userInput").value));
     document.getElementById("userInput").addEventListener("keydown", (e) => {
