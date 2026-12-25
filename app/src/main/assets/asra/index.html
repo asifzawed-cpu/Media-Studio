@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#06b6d4" />
-  <title>J.A.R.V.I.S. AI — Mobile Control</title>
+  <title>ASRA AI — Mobile Control</title>
   <style>
 :root {
   --bg: #040a14;
@@ -394,7 +394,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .app, body { max-width: none !important; width: 100% !important; }
 </style>
   <script>
-  /* Host link: JARVIS runs inside the Media Studio gallery (iframe named "jarvis-host").
+  /* Host link: ASRA runs inside the Media Studio gallery (iframe named "jarvis-host").
      The Android WebView has no Web Speech API, so speech and file actions go through the host.
      Outside the app (browser, iPad) this file uses the browser's own speech when it exists. */
   (function () {
@@ -408,7 +408,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       inHost: inHost,
       call: function (name, args) {
         return new Promise(function (resolve) {
-          if (!inHost) { resolve({ ok: false, text: "Open JARVIS from Media Studio Pro to use files." }); return; }
+          if (!inHost) { resolve({ ok: false, text: "Open ASRA from Media Studio Pro to use files." }); return; }
           var id = rid();
           var timer = setTimeout(function () {
             delete pending[id];
@@ -493,8 +493,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="brand"><span class="dot"></span> J.A.R.V.I.S. AI</div>
-      <div class="status-pill" id="voiceBadge">JARVIS · EN-GB</div>
+      <div class="brand"><span class="dot"></span> ASRA AI</div>
+      <div class="status-pill" id="voiceBadge">ASRA · EN-GB</div>
     </header>
 
     <main class="views">
@@ -585,7 +585,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         <div class="chat-box" id="chatBox"></div>
 
         <div class="composer">
-          <input id="userInput" type="text" placeholder="Ask Jarvis anything..." />
+          <input id="userInput" type="text" placeholder="Ask ASRA anything..." />
           <button class="btn-circle" id="btnMic" title="Push to talk">🎙</button>
           <button class="btn-circle" id="btnSend" title="Send">➤</button>
         </div>
@@ -621,7 +621,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <h3>Human Voice Options</h3>
           <label class="field">Voice Preset
             <select id="cfgVoicePreset">
-              <option value="jarvis">J.A.R.V.I.S. (Calm British)</option>
+              <option value="jarvis">ASRA (Calm British)</option>
               <option value="friday">F.R.I.D.A.Y. (Warm British)</option>
               <option value="deep">Deep Commander (Low US)</option>
               <option value="indian">Indian English (Natural)</option>
@@ -641,9 +641,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
               <input id="cfgRate" type="range" min="0.7" max="1.4" step="0.05" value="0.95" />
             </label>
           </div>
-          <label class="field">Wake Words (comma-separated)
-            <input id="cfgWakeWords" type="text" placeholder="hey jarvis, jarvis, ok jarvis, jarvice" />
-          </label>
+          <div class="field"><label>Wake words: say one of these to wake ASRA</label>
+            <div id="wakeList" style="display:flex;flex-direction:column;gap:6px;margin:6px 0;"></div>
+            <div style="display:flex;gap:6px;">
+              <input id="cfgWakeCustom" type="text" placeholder="Add your own wake word" style="flex:1;min-width:0;" />
+              <button class="btn-ghost" id="btnAddWake" type="button">Add</button>
+            </div>
+          </div>
           <div class="field"><label>Failure log (copy and send to Claude to plan the next update)</label>
             <pre id="failLogBox" style="white-space:pre-wrap;max-height:160px;overflow:auto;font-size:11px;background:rgba(0,0,0,.3);padding:8px;border-radius:8px;margin:0 0 6px;">No failures logged yet.</pre>
             <button class="btn-ghost" id="btnCopyFailLog" type="button">Copy log</button>
@@ -697,7 +701,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
   <script>
 /**
- * LangGraph-Style StateGraph Runtime for J.A.R.V.I.S. AI
+ * LangGraph-Style StateGraph Runtime for ASRA AI
  * Supports addNode, addEdge, addConditionalEdges, retry/auto-correction loops,
  * and step-by-step execution traces for the live Graph HUD.
  */
@@ -969,7 +973,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 </script>
   <script>
     const PRESETS = {
-      jarvis: { label: "JARVIS · EN-GB", lang: "en-GB", pitch: 0.85, rate: 0.95, enabled: true },
+      jarvis: { label: "ASRA · EN-GB", lang: "en-GB", pitch: 0.85, rate: 0.95, enabled: true },
       friday: { label: "FRIDAY · EN-GB", lang: "en-GB", pitch: 1.18, rate: 1.02, enabled: true },
       deep:   { label: "DEEP · EN-US",   lang: "en-US", pitch: 0.78, rate: 0.90, enabled: true },
       indian: { label: "INDIAN · EN-IN", lang: "en-IN", pitch: 1.00, rate: 1.00, enabled: true },
@@ -990,7 +994,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       hair: "#1e293b",
       photo: "",
       faceStyle: "anime-girl",
-      wakeWords: "hey jarvis, jarvis, ok jarvis, jarvice, hey friday",
+      wakePhrases: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
+      wakeOffered: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
       wakeEnabled: false,
     }, JSON.parse(localStorage.getItem(LS_KEY) || "{}"));
 
@@ -1186,7 +1191,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           body: JSON.stringify({
             system_instruction: {
               parts: [{
-                text: APP_CONTEXT + "You are J.A.R.V.I.S., a warm, calm, intelligent human-like assistant on the user's Android phone. Keep replies concise (1-3 sentences), natural, and easy to read aloud with no markdown symbols.",
+                text: APP_CONTEXT + "You are ASRA, a warm, calm, intelligent human-like assistant on the user's Android phone. Keep replies concise (1-3 sentences), natural, and easy to read aloud with no markdown symbols.",
               }],
             },
             contents,
@@ -1216,7 +1221,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       },
     });
 
-    // What JARVIS knows about Media Studio Pro (used for "what can you do" and in the AI prompt)
+    // What ASRA knows about Media Studio Pro (used for "what can you do" and in the AI prompt)
     const APP_FEATURES = [
       "Folders: your phone storage as folder squares with file count and size. Search and sort them.",
       "Folder tray: open a folder to see its photos, videos, audio and documents. Switch grid or details view.",
@@ -1233,7 +1238,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       "Bin and backup: restore deleted files, and save or open a backup.",
       "CineFrame Studio: make videos and collages from photos and clips, with text, live photos and a timeline.",
       "Games, chat and object search are also in the app.",
-      "Voice: tap the floating JARVIS icon once for the mic, twice to open the chat, three times for quick actions. Talk mode makes me speak my replies."
+      "Voice: tap the floating ASRA icon once for the mic, twice to open the chat, three times for quick actions. Talk mode makes me speak my replies."
     ];
 
     const APP_CONTEXT = "You are inside Media Studio Pro, a photo and video gallery app. Its features: " + APP_FEATURES.join(" ") + " ";
@@ -1281,7 +1286,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       renderFailLog();
     });
 
-    // Documents waiting for a choice (the file was not found, so JARVIS lists the documents here)
+    // Documents waiting for a choice (the file was not found, so ASRA lists the documents here)
     let readPick = null;
     function pickFromOptions(text, options) {
       const t = String(text || "").trim();
@@ -1330,7 +1335,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if ((m = t.match(/^open\s+(?:file\s+)?(.+)$/i))) {
         if (!window.jarvisHost.inHost) return false;
         const r = await window.jarvisHost.call("open_item", { name: m[1].trim() });
-        if (r.notFound) return false; // not a file here: let JARVIS handle it (apps, websites)
+        if (r.notFound) return false; // not a file here: let ASRA handle it (apps, websites)
         return answer(r, t);
       }
       return false;
@@ -1354,7 +1359,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       await jarvisGraph.invoke({ userInput: clean, history });
     }
 
-    // Talk mode: JARVIS speaks its replies (on by default). Turning it off keeps replies as text.
+    // Talk mode: ASRA speaks its replies (on by default). Turning it off keeps replies as text.
     const talkBtn = document.getElementById("btnTalkToggle");
     function updateTalkUI() {
       if (!talkBtn) return;
@@ -1444,7 +1449,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       };
       recognition.onend = () => {
         micBtn.classList.remove("mic-on");
-        inputEl.placeholder = "Ask Jarvis anything...";
+        inputEl.placeholder = "Ask ASRA anything...";
         const toSend = (finalTranscript || inputEl.value || "").trim();
         recognition = null;
         setAvatarMode("", "STANDBY · READY");
@@ -1640,11 +1645,12 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       } catch (_) {}
     }
 
+    // Wake phrases compare without case and punctuation: "Hey, Bushra" matches "hey bushra"
+    function normWake(text) {
+      return String(text || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    }
     function getWakeList() {
-      return (cfg.wakeWords || "hey jarvis, jarvis, ok jarvis, jarvice")
-        .split(",")
-        .map((w) => w.trim().toLowerCase())
-        .filter(Boolean);
+      return (cfg.wakePhrases || []).map(normWake).filter(Boolean);
     }
 
     function updateWakeUI() {
@@ -1681,14 +1687,14 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         wakeRec.continuous = false;
         wakeRec.onresult = (e) => {
           const text = (e.results?.[0]?.[0]?.transcript || "").trim();
-          const low = text.toLowerCase();
+          const low = normWake(text);
           const list = getWakeList();
           const hit = list.find((w) => low.includes(w));
           if (!hit) return;
           playWakeChime();
           // Extract command spoken right after wake word
           const idx = low.indexOf(hit);
-          const after = text.slice(idx + hit.length).replace(/^[,.\s]+/, "").trim();
+          const after = low.slice(idx + hit.length).trim();
           stopWakeLoop();
           if (after.length >= 2) {
             handleSend(after);
@@ -1722,7 +1728,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         saveCfg();
         updateWakeUI();
         if (cfg.wakeEnabled) {
-          addMsg("jarvis", "Wake word active while this app is open. Say 'Hey Jarvis' followed by your command.");
+          addMsg("jarvis", "Wake word active while this app is open. Say 'Hey ASRA' followed by your command.");
           startWakeLoop();
         } else {
           stopWakeLoop();
@@ -1731,14 +1737,42 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       });
     }
 
-    const cfgWakeEl = document.getElementById("cfgWakeWords");
-    if (cfgWakeEl) {
-      cfgWakeEl.value = cfg.wakeWords || "hey jarvis, jarvis, ok jarvis, jarvice, hey friday";
-      cfgWakeEl.addEventListener("input", (e) => {
-        cfg.wakeWords = e.target.value;
-        saveCfg();
+    // Wake phrases: tick the ones that wake ASRA; add your own below
+    function renderWakeList() {
+      const box = document.getElementById("wakeList");
+      if (!box) return;
+      box.innerHTML = "";
+      (cfg.wakeOffered || []).forEach((phrase) => {
+        const row = document.createElement("label");
+        row.style.cssText = "display:flex;align-items:center;gap:8px;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = (cfg.wakePhrases || []).includes(phrase);
+        cb.addEventListener("change", () => {
+          const on = new Set(cfg.wakePhrases || []);
+          if (cb.checked) on.add(phrase); else on.delete(phrase);
+          cfg.wakePhrases = (cfg.wakeOffered || []).filter((x) => on.has(x));
+          saveCfg();
+        });
+        const name = document.createElement("span");
+        name.textContent = phrase;
+        row.appendChild(cb);
+        row.appendChild(name);
+        box.appendChild(row);
       });
     }
+    renderWakeList();
+    const btnAddWake = document.getElementById("btnAddWake");
+    if (btnAddWake) btnAddWake.addEventListener("click", () => {
+      const inp = document.getElementById("cfgWakeCustom");
+      const phrase = String(inp.value || "").trim();
+      if (!phrase) return;
+      cfg.wakeOffered = Array.from(new Set([...(cfg.wakeOffered || []), phrase]));
+      cfg.wakePhrases = Array.from(new Set([...(cfg.wakePhrases || []), phrase]));
+      inp.value = "";
+      saveCfg();
+      renderWakeList();
+    });
     updateWakeUI();
 
     // Boot

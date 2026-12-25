@@ -1844,7 +1844,7 @@
           <div id="trayFolderTitle" style="font-size:0.92rem;font-weight:700;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📁 Folder</div>
         </div>
         <button id="trayInfoBtn" type="button" title="How to use" class="info-btn">i</button>
-        <button id="trayJarvisBtn" type="button" title="JARVIS assistant" aria-label="Open JARVIS assistant" class="info-btn">🤖</button>
+        <button id="trayJarvisBtn" type="button" title="ASRA assistant" aria-label="Open ASRA assistant" class="info-btn">🤖</button>
       </div>
       </div>
 
@@ -2589,7 +2589,7 @@
 
     const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 
-    // ===== JARVIS: opened from the folder tray, a floating icon, file tools =====
+    // ===== ASRA: opened from the folder tray, a floating icon, file tools =====
     // The assistant page runs in an iframe (name "jarvis-host"). It asks for voice and file actions
     // by message; this code answers them with the native speech bridge and the app's own viewers.
     function setupJarvis() {
@@ -2604,12 +2604,12 @@
       let frameReady = false;
       const queue = [];
       const loadFrame = () => {
-        if (frame.getAttribute('src') !== 'jarvis/index.html') frame.setAttribute('src', 'jarvis/index.html');
+        if (frame.getAttribute('src') !== 'asra/index.html') frame.setAttribute('src', 'asra/index.html');
       };
       const toFrame = (msg) => {
         try { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ src: 'host' }, msg), '*'); } catch (e) {}
       };
-      // Sends a command to JARVIS, loading its page first when needed
+      // Sends a command to ASRA, loading its page first when needed
       const sendToJarvis = (msg) => {
         loadFrame();
         if (frameReady) toFrame(msg); else queue.push(msg);
@@ -2761,7 +2761,7 @@
         }
       };
 
-      // ----- messages from the JARVIS page -----
+      // ----- messages from the ASRA page -----
       window.addEventListener('message', (e) => {
         const d = e.data;
         if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
@@ -8436,8 +8436,8 @@
 #jarvisOverlay iframe { flex: 1; width: 100%; border: 0; }
 </style>
 <div id="jarvisOverlay" hidden>
-  <div class="jarvis-bar"><span>J.A.R.V.I.S.</span><button id="jarvisCloseBtn" type="button" aria-label="Close JARVIS">✕</button></div>
-  <iframe id="jarvisFrame" name="jarvis-host" title="JARVIS assistant" src="about:blank"></iframe>
+  <div class="jarvis-bar"><span>ASRA</span><button id="jarvisCloseBtn" type="button" aria-label="Close ASRA">✕</button></div>
+  <iframe id="jarvisFrame" name="jarvis-host" title="ASRA assistant" src="about:blank"></iframe>
 </div>
 <style>
 #jarvisFloat { position: fixed; right: 12px; bottom: 96px; z-index: 390; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(0,240,255,.6); background: radial-gradient(circle at 35% 30%, #0b3a4a, #04131c); color: #00F0FF; font-size: 26px; line-height: 1; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 16px rgba(0,240,255,.35); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; padding: 0; }
@@ -8453,8 +8453,8 @@
 #jarvisSheet .js-custom button, #jarvisSheet #jsClose { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(0,240,255,.5); background: transparent; color: #00F0FF; }
 #jarvisSheet #jsClose { width: 100%; }
 </style>
-<button id="jarvisFloat" type="button" aria-label="JARVIS: tap for mic, double tap for chat, triple tap for quick actions">🤖</button>
-<div id="jarvisSheet" hidden role="dialog" aria-label="JARVIS quick actions">
+<button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions">🤖</button>
+<div id="jarvisSheet" hidden role="dialog" aria-label="ASRA quick actions">
   <div class="js-card">
     <div class="js-title">Quick action</div>
     <div id="jsList"></div>
