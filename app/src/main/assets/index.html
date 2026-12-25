@@ -384,7 +384,7 @@
       white-space: nowrap;
     }
 
-    #folderDropdownPanel, #trayFolderPanel {
+    #folderDropdownPanel, #trayFolderPanel, #folderFilterPanel {
       display: none;
       position: absolute;
       top: 42px;
@@ -400,7 +400,7 @@
       z-index: 50;
     }
 
-    #folderDropdownPanel.open, #trayFolderPanel.open {
+    #folderDropdownPanel.open, #trayFolderPanel.open, #folderFilterPanel.open {
       display: block;
     }
 
@@ -1802,9 +1802,25 @@
         </button>
         <div id="folderDropdownPanel"></div>
       </div>
+      <div class="folder-dropdown-wrap" id="folderFilterWrap">
+        <button id="folderFilterBtn" class="folder-dropdown-btn" type="button" title="Filter">
+          <span>🔎</span>
+          <span class="folder-label-txt" id="folderFilterLabel">All folders</span>
+          <span>▼</span>
+        </button>
+        <div id="folderFilterPanel"></div>
+      </div>
       <button id="minTopBtn" title="Minimize Top Bar">▲</button>
     </div>
   </header>
+
+  <section id="filterView" class="filter-view tray-shape-square" hidden>
+    <div class="filter-head">
+      <button id="filterBackBtn" type="button" aria-label="Back">←</button>
+      <div id="filterTitle">Filter</div>
+    </div>
+    <div id="filterGrid" class="filter-grid"></div>
+  </section>
 
   <button id="restoreTopBtn" title="Show Top Bar">▼</button>
 
@@ -3334,6 +3350,13 @@
     window.onDirectBrowseLoaded = function() {
       const b = window.AndroidDirectStorage;
       if (!b) return;
+      if (state.aggCollect) {
+        const cb = state.aggCollect; state.aggCollect = null;
+        let files = [];
+        try { files = (JSON.parse(b.getCachedBrowseJson() || '{}').files || []).map(mapStorageItem); } catch (e) { files = []; }
+        cb(files);
+        return;
+      }
       try {
         const data = JSON.parse(b.getCachedBrowseJson() || '{}');
         state.browse = { path: data.path || '', folders: data.folders || [], files: data.files || [] };
@@ -3404,6 +3427,156 @@
       closeDrawer();
       selectStorageFolder(allFolders[idx], true);
     };
+
+    // ===== Folder filter: pick All folders or one folder, then a type =====
+    const FILTER_TYPES = [['video', '🎬 Video'], ['image', '🖼 Photos'], ['doc', '📄 Documents'], ['audio', '🎵 Audio']];
+    const FILTER_LABEL = { video: 'Video', image: 'Photos', doc: 'Documents', audio: 'Audio' };
+    state.filterScope = 'all';
+    function filterFolders() { return getAllFoldersCombined().filter(f => !f.isCustom); }
+    function renderFilterPanel() {
+      const folders = filterFolders();
+      const row = (idx, label, id) => `<button type="button" class="folder-dd-item ${state.filterScope === id ? 'active' : ''}" data-fidx="${idx}"><span class="fdd-name">${label}</span></button>`;
+      let html = '<div class="filter-sec">Folder</div>' + row(-1, '🗂 All folders', 'all');
+      html += folders.map((f, i) => row(i, '📁 ' + f.name, f.id)).join('');
+      html += '<div class="filter-sec">Show</div><div class="filter-types">' +
+        FILTER_TYPES.map(([k, l]) => `<button type="button" class="type-opt" data-ftype="${k}">${l}</button>`).join('') + '</div>';
+      $('folderFilterPanel').innerHTML = html;
+    }
+    function filterScopeName() {
+      if (state.filterScope === 'all') return 'All folders';
+      const f = filterFolders().find(x => x.id === state.filterScope);
+      return f ? f.name : 'All folders';
+    }
+    $('folderFilterBtn').onclick = e => {
+      e.stopPropagation();
+      renderFilterPanel();
+      $('folderFilterPanel').classList.toggle('open');
+    };
+    $('folderFilterPanel').addEventListener('click', e => {
+      const sc = e.target.closest('[data-fidx]');
+      if (sc) {
+        const i = Number(sc.dataset.fidx);
+        const folders = filterFolders();
+        state.filterScope = i < 0 ? 'all' : folders[i].id;
+        $('folderFilterLabel').textContent = filterScopeName();
+        renderFilterPanel();
+        return;
+      }
+      const tb = e.target.closest('[data-ftype]');
+      if (tb) applyFolderFilter(tb.dataset.ftype);
+    });
+    document.addEventListener('click', e => {
+      if (!$('folderFilterWrap').contains(e.target)) $('folderFilterPanel').classList.remove('open');
+    });
+
+    function applyFolderFilter(type) {
+      $('folderFilterPanel').classList.remove('open');
+      if (state.filterScope === 'all') return openFilterAll(type);
+      const f = filterFolders().find(x => x.id === state.filterScope);
+      if (!f) return openFilterAll(type);
+      selectStorageFolder(f, true);
+      const map = { video: 'video', image: 'image', doc: 'doc', audio: 'audio' };
+      setTrayType(map[type]);
+    }
+
+    function filterViewShape() {
+      const ov = $('folderTrayOverlay');
+      const sh = ['tray-shape-square', 'tray-shape-hexagon', 'tray-shape-star'].find(c => ov.classList.contains(c)) || 'tray-shape-square';
+      $('filterView').className = 'filter-view ' + sh;
+    }
+    function closeFilterView() {
+      const v = $('filterView');
+      v.hidden = true;
+      v.classList.remove('open');
+    }
+    $('filterBackBtn').onclick = closeFilterView;
+
+    // Read every folder's files in turn (one native browse at a time), then show the matching type
+    function openFilterAll(type) {
+      filterViewShape();
+      $('filterView').hidden = false;
+      $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
+      const grid = $('filterGrid');
+      grid.className = (type === 'doc' || type === 'audio') ? 'filter-grid as-list' : 'filter-grid';
+      grid.innerHTML = '<div class="filter-empty">Loading…</div>';
+      if (type === 'doc' && !documentsGranted()) {
+        grid.innerHTML = '<div class="filter-empty">Documents need "All files" access. Allow it in Settings, then try again.</div>';
+        return;
+      }
+      const folders = filterFolders();
+      const out = [];
+      const gen = state.filterGen = (state.filterGen || 0) + 1;
+      let i = 0;
+      const step = () => {
+        if (gen !== state.filterGen) return;
+        if (i >= folders.length || !window.AndroidDirectStorage) { state.aggCollect = null; return renderFilterGrid(out, type); }
+        const f = folders[i++];
+        let done = false;
+        let timer = null;
+        const finish = files => {
+          if (done || gen !== state.filterGen) return;
+          done = true; clearTimeout(timer);
+          out.push(...files);
+          step();
+        };
+        state.aggCollect = finish;
+        timer = setTimeout(() => finish([]), 4000);   // skip a folder that does not answer
+        try { window.AndroidDirectStorage.browseFolderAsync(f.id); } catch (e) { finish([]); }
+      };
+      step();
+    }
+
+    function renderFilterGrid(list, type) {
+      const items = list.filter(it => it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      state.filterItems = items;
+      const grid = $('filterGrid');
+      grid.innerHTML = '';
+      if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
+      items.forEach((it, idx) => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'filter-tile';
+        tile.title = it.name;
+        if (type === 'video') {
+          const v = document.createElement('video');
+          v.className = 'filter-media';
+          v.muted = true; v.playsInline = true; v.preload = 'metadata';
+          v.src = it.url;
+          if (idx === 0) {
+            // Latest video: live preview, 3 seconds on repeat
+            v.addEventListener('timeupdate', () => { if (v.currentTime >= 3) v.currentTime = 0; });
+            v.addEventListener('ended', () => { v.currentTime = 0; v.play().catch(() => {}); });
+            v.addEventListener('loadeddata', () => { v.play().catch(() => {}); });
+          }
+          tile.appendChild(v);
+        } else if (type === 'image') {
+          const img = document.createElement('img');
+          img.className = 'filter-media';
+          img.src = it.thumb || it.url; img.alt = ''; img.draggable = false;
+          tile.appendChild(img);
+        } else {
+          const ic = document.createElement('div');
+          ic.className = 'filter-ico';
+          ic.textContent = type === 'audio' ? '🎵' : '📄';
+          tile.appendChild(ic);
+        }
+        const nm = document.createElement('div');
+        nm.className = 'filter-name';
+        nm.textContent = it.name;
+        tile.appendChild(nm);
+        tile.onclick = () => openFilterItem(idx);
+        grid.appendChild(tile);
+      });
+    }
+
+    // Tapping a file opens it in Stage view
+    function openFilterItem(idx) {
+      state.items = state.filterItems || [];
+      state.index = idx;
+      closeFilterView();
+      closeFolderToStage();
+      renderStage();
+    }
 
     // ======================================================================
     // REQUIREMENT 1, 2 & 3: FULLSCREEN FOLDER TRAY LOGIC
@@ -3484,6 +3657,7 @@
         const overlay = $('folderTrayOverlay');
         overlay.classList.remove('tray-shape-square', 'tray-shape-hexagon', 'tray-shape-star');
         overlay.classList.add(btn.dataset.tshape);
+        filterViewShape();
       });
     });
 
@@ -8668,6 +8842,27 @@
 #jarvisSheet .js-custom input { flex: 1; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid rgba(0,240,255,.3); background: #040a14; color: #dff9ff; padding: 8px 10px; }
 #jarvisSheet .js-custom button, #jarvisSheet #jsClose { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(0,240,255,.5); background: transparent; color: #00F0FF; }
 #jarvisSheet #jsClose { width: 100%; }
+    /* ===== Folder filter (All folders or one folder; Video, Photos, Documents, Audio) ===== */
+    #folderFilterWrap #folderFilterPanel { right: auto; left: 0; }
+    .filter-sec { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: #7f98b8; padding: 6px 8px 4px; }
+    .filter-types { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 8px; }
+    .filter-types .type-opt { flex: 1 1 42%; padding: 8px; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb),.5); background: rgba(6,14,28,.85); color: #e6f2ff; font-weight: 700; }
+    .filter-view { position: fixed; inset: 0; z-index: 330; background: #050811; display: flex; flex-direction: column; }
+    .filter-view[hidden] { display: none; }
+    .filter-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid rgba(var(--accent-rgb),.35); }
+    .filter-head button { min-width: 36px; height: 34px; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 1.05rem; }
+    #filterTitle { font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 12px; -webkit-overflow-scrolling: touch; }
+    .filter-grid.as-list { grid-template-columns: 1fr; }
+    .filter-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; border: 1px solid rgba(var(--accent-rgb),.45); background: rgba(9,15,29,.9); border-radius: 12px; padding: 0; overflow: hidden; color: #e6f2ff; text-align: left; }
+    .filter-media { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: #000; }
+    .filter-ico { width: 100%; aspect-ratio: 1 / 1; display: grid; place-items: center; font-size: 2rem; background: rgba(6,14,28,.9); }
+    .filter-grid.as-list .filter-ico { aspect-ratio: auto; height: 44px; font-size: 1.3rem; }
+    .filter-name { font-size: .78rem; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-empty { color: #9cb3d1; padding: 24px; grid-column: 1 / -1; text-align: center; }
+    .filter-view.tray-shape-hexagon .filter-tile { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
+    .filter-view.tray-shape-star .filter-tile { border-radius: 0; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+    .filter-view.tray-shape-square .filter-tile { border-radius: 12px; }
 </style>
 <button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions"><img id="jarvisFloatImg" alt="" draggable="false" /></button>
 <div id="jarvisHint" class="jarvis-hint" hidden></div>
