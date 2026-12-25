@@ -285,6 +285,12 @@ public class MainActivity extends Activity {
         if (requestCode == StorageBridge.REQ_PERMS) {
             evaluate("window.onDirectStoragePermissionResult && window.onDirectStoragePermissionResult()");
         }
+        if (requestCode == REQ_MIC_WEB && pendingWebMic != null) {
+            boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok) pendingWebMic.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else pendingWebMic.deny();
+            pendingWebMic = null;
+        }
         if (requestCode == VoiceBridge.REQ_MIC && voice != null) {
             voice.onMicResult(grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
         }
@@ -317,6 +323,20 @@ public class MainActivity extends Activity {
     // The page uses confirm() and prompt(); WebView needs these handlers to show dialogs
     private WebChromeClient dialogs() {
         return new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                // Web speech recognition (ASRA) asks for the microphone; grant it only when Android allows
+                boolean mic = false;
+                for (String r : request.getResources()) if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
+                if (!mic) { request.deny(); return; }
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    pendingWebMic = request;
+                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC_WEB);
+                }
+            }
+
             @Override
             public boolean onJsAlert(WebView view, String url, String message, JsResult result) {
                 new AlertDialog.Builder(MainActivity.this)
@@ -363,6 +383,8 @@ public class MainActivity extends Activity {
 public static class StorageBridge {
 
     static final int REQ_PERMS = 101;
+    static final int REQ_MIC_WEB = 103;
+    private android.webkit.PermissionRequest pendingWebMic;
     static final int REQ_DELETE = 102;
 
     private final MainActivity activity;

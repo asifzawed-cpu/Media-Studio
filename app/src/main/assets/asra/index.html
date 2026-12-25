@@ -367,6 +367,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
 
 /* Live Voice-Reactive Radial Ray Visualizer */
+.face-stage { position: relative; }
+.card-close { position: absolute; top: 10px; left: 10px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(0,240,255,.5); background: rgba(4,14,26,.7); color: #00F0FF; font-size: 16px; line-height: 1; opacity: 0; pointer-events: none; transition: opacity .35s ease; }
+.card-close.show { opacity: 1; pointer-events: auto; }
 .avatar-viz-wrap {
   position: relative;
   width: 214px;
@@ -515,6 +518,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       <!-- TAB 1: HUD + CUSTOM HUMAN FACE + VOICE -->
       <section id="view-hud" class="view hud-view active">
         <div class="face-stage">
+          <button class="card-close" id="btnCardClose" type="button" aria-label="Close ASRA">✕</button>
           <div class="avatar-viz-wrap">
             <canvas id="voiceRaysCanvas" width="428" height="428"></canvas>
             <div class="avatar-ring" id="avatarRing">
@@ -660,6 +664,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             <button class="chip" id="btnTalkToggle">🔊 Talk: ON</button>
           </div>
           <button class="btn-ghost" id="btnOpenGraph" type="button">◈ Open graph (execution trace)</button>
+          <div class="toggle-row"><span>Mic open/close sound</span><input type="checkbox" id="cfgMicSound" /></div>
+          <label class="field">Listening mode
+            <select id="cfgListenMode">
+              <option value="short">Short: one phrase per tap</option>
+              <option value="long">Long: keep listening until I tap</option>
+            </select>
+          </label>
         </div>
         <div class="card">
           <h3>Gemini AI Key (Free Tier)</h3>
@@ -1492,6 +1503,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     // ----- Command Base: automatic action, keyword list, custom commands and the Not to do list -----
     if (cfg.autoAction === undefined) cfg.autoAction = true;
+    if (cfg.micSound === undefined) cfg.micSound = true;
+    if (cfg.listenMode !== "long") cfg.listenMode = "short";
     if (!Array.isArray(cfg.customCmds)) cfg.customCmds = [];
     const DEFAULT_NOT = [
       { label: "Book, change or cancel train tickets (IRCTC)", words: ["irctc", "train ticket", "book a train", "book train", "cancel ticket"] },
@@ -1703,6 +1716,12 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       c.addEventListener("click", () => handleSend(c.dataset.quick));
     });
     
+    // Mic helpers: language fallback, optional open/close sound
+    let micLangFallback = null;
+    let retryMicNow = false;
+    function micLang() { return micLangFallback || (PRESETS[cfg.preset]?.lang) || "en-IN"; }
+    function micCue() { if (cfg.micSound !== false) playWakeChime(); }
+
     // Push-to-talk Mic (Android Chrome safe — no getUserMedia mic lock!)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     document.getElementById("btnMic").addEventListener("click", () => {
@@ -1725,12 +1744,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       stopWakeLoop();
 
       recognition = new SpeechRec();
-      recognition.lang = (PRESETS[cfg.preset]?.lang) || "en-IN";
+      recognition.lang = micLang();
       recognition.interimResults = true;
-      recognition.continuous = false;
+      recognition.continuous = cfg.listenMode === "long";
       recognition.maxAlternatives = 1;
 
       micBtn.classList.add("mic-on");
+      micCue();
       setAvatarMode("listening", "LISTENING... SPEAK NOW");
       inputEl.value = "";
       inputEl.placeholder = "Listening... speak clearly";
@@ -1768,7 +1788,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         } else if (code === "busy") {
           addMsg("jarvis", "The microphone is busy right now. Tap the mic again in a moment.");
         } else if (code === "language") {
-          addMsg("jarvis", "Voice for this language is not available on this phone. Try English in Settings.");
+          if (!micLangFallback) { micLangFallback = "en-US"; retryMicNow = true; }
+          else addMsg("jarvis", "Voice for this language is not available on this phone. Install an offline speech pack, or type your command.");
         } else if (code !== "aborted") {
           addMsg("jarvis", `Mic issue (${code}). Please tap the mic and try again.`);
         }
@@ -1783,7 +1804,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           if (cfg.autoAction === false) { inputEl.value = toSend; addMsg("jarvis", "Heard: " + toSend + ". Automatic action is off, so press send to run it."); }
           else handleSend(toSend);
         }
-        if (cfg.wakeEnabled) wakeRestartTimer = setTimeout(startWakeLoop, 1200);
+        micCue();
+        if (retryMicNow) { retryMicNow = false; setTimeout(() => document.getElementById("btnMic").click(), 300); }
+        if (cfg.wakeEnabled) wakeRestartTimer = setTimeout(startWakeLoop, 1500);
       };
 
       try {
@@ -1797,6 +1820,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     });
 
     // Settings bindings
+    document.getElementById("cfgMicSound").addEventListener("change", (e) => { cfg.micSound = e.target.checked; saveCfg(); });
+    document.getElementById("cfgListenMode").addEventListener("change", (e) => { cfg.listenMode = e.target.value === "long" ? "long" : "short"; saveCfg(); });
     function syncSettingsUI() {
       document.getElementById("cfgApiKey").value = cfg.apiKey || "";
       document.getElementById("cfgModel").value = cfg.model || "gemini-3.5-flash-lite";
@@ -1807,6 +1832,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("lblRate").textContent = cfg.rate;
       document.getElementById("cfgSkin").value = cfg.skin;
       document.getElementById("cfgHair").value = cfg.hair;
+      document.getElementById("cfgMicSound").checked = cfg.micSound !== false;
+      document.getElementById("cfgListenMode").value = cfg.listenMode === "long" ? "long" : "short";
     }
 
     document.getElementById("btnSaveApi").addEventListener("click", () => {
@@ -2009,7 +2036,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (recognition || wakeRec) return;
       try {
         wakeRec = new SpeechRec();
-        wakeRec.lang = (PRESETS[cfg.preset]?.lang) || "en-IN";
+        wakeRec.lang = micLang();
         wakeRec.interimResults = false;
         wakeRec.continuous = false;
         wakeRec.onresult = (e) => {
@@ -2018,7 +2045,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           const list = getWakeList();
           const hit = list.find((w) => low.includes(w));
           if (!hit) return;
-          playWakeChime();
+          micCue();
           // Extract command spoken right after wake word
           const idx = low.indexOf(hit);
           const after = low.slice(idx + hit.length).trim();
@@ -2035,11 +2062,19 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             }, 650);
           }
         };
-        wakeRec.onerror = () => {};
+        wakeRec.onerror = (e) => {
+          const code = e && e.error ? e.error : "unknown";
+          if (code === "language" && !micLangFallback) { micLangFallback = "en-US"; return; }
+          if (["not-allowed", "service-not-allowed", "language"].includes(code)) {
+            logFailure("wake", code);
+            cfg.wakeEnabled = false; saveCfg(); stopWakeLoop(); updateWakeUI();
+            addMsg("jarvis", "Wake word is paused: microphone permission or voice language is not available. Tap the mic instead.");
+          }
+        };
         wakeRec.onend = () => {
           wakeRec = null;
           if (cfg.wakeEnabled && !recognition) {
-            wakeRestartTimer = setTimeout(startWakeLoop, 550);
+            wakeRestartTimer = setTimeout(startWakeLoop, 1500);
           }
         };
         wakeRec.start();
@@ -2102,6 +2137,19 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       renderWakeList();
     });
     updateWakeUI();
+
+    // Close button: shows on tap of the standby card, hides on its own after a few seconds
+    (function setupCardClose() {
+      const btn = document.getElementById("btnCardClose");
+      const stage = document.querySelector(".face-stage");
+      if (!btn || !stage) return;
+      if (window.parent === window) { btn.style.display = "none"; return; }
+      let t = null;
+      const show = () => { btn.classList.add("show"); clearTimeout(t); t = setTimeout(() => btn.classList.remove("show"), 2500); };
+      stage.addEventListener("pointerdown", show);
+      btn.addEventListener("click", (e) => { e.stopPropagation(); try { window.parent.postMessage({ src: "jarvis", type: "close" }, "*"); } catch (_) {} });
+      show();
+    })();
 
     // Boot
     syncSettingsUI();
