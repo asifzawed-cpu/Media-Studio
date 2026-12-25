@@ -2589,39 +2589,79 @@
 
     const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 
-    // ===== JARVIS, opened from the folder tray =====
+    // ===== JARVIS: opened from the folder tray, a floating icon, file tools =====
     // The assistant page runs in an iframe (name "jarvis-host"). It asks for voice and file actions
-    // by message; this page answers them with the native speech bridge and the storage functions above.
+    // by message; this code answers them with the native speech bridge and the app's own viewers.
     function setupJarvis() {
       const overlay = document.getElementById('jarvisOverlay');
       const frame = document.getElementById('jarvisFrame');
       const openBtn = document.getElementById('trayJarvisBtn');
       const closeBtn = document.getElementById('jarvisCloseBtn');
+      const float = document.getElementById('jarvisFloat');
+      const sheet = document.getElementById('jarvisSheet');
       if (!overlay || !frame) return;
 
-      const openJarvis = () => {
-        overlay.hidden = false;
+      let frameReady = false;
+      const queue = [];
+      const loadFrame = () => {
         if (frame.getAttribute('src') !== 'jarvis/index.html') frame.setAttribute('src', 'jarvis/index.html');
       };
+      const toFrame = (msg) => {
+        try { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ src: 'host' }, msg), '*'); } catch (e) {}
+      };
+      // Sends a command to JARVIS, loading its page first when needed
+      const sendToJarvis = (msg) => {
+        loadFrame();
+        if (frameReady) toFrame(msg); else queue.push(msg);
+      };
+      const openJarvis = () => { loadFrame(); overlay.hidden = false; };
       const closeJarvis = () => { overlay.hidden = true; };
       if (openBtn) openBtn.addEventListener('click', openJarvis);
       if (closeBtn) closeBtn.addEventListener('click', closeJarvis);
 
-      const toFrame = (msg) => {
-        try { if (frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ src: 'host' }, msg), '*'); } catch (e) {}
-      };
-
       // Native speech sends its events here (see VoiceBridge.java)
       window.__jarvisVoice = (event, id, text) => {
         toFrame({ type: 'voice', event, id, text });
+        if (float) {
+          if (event === 'listening' || event === 'hearing') float.classList.add('listening');
+          if (event === 'end') float.classList.remove('listening');
+        }
       };
 
-      const noVoice = (id) => {
-        toFrame({ type: 'voice', event: 'error', id, text: 'unavailable' });
-        toFrame({ type: 'voice', event: 'end', id, text: '' });
+      // ----- file tools -----
+      const docKind = (f) => DOC_KIND_BY_EXT[docExt(f)] || '';
+      const fileName = (args) => String((args && args.name) || '').trim();
+      const jarvisFolderByName = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const list = state.folderMeta || [];
+        return list.find((f) => String(f.name || '').toLowerCase() === q)
+          || list.find((f) => q && String(f.name || '').toLowerCase().includes(q));
       };
+      const jarvisFileByName = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const files = (state.browse && state.browse.files) || [];
+        return files.find((f) => String(f.name || '').toLowerCase() === q)
+          || files.find((f) => q && String(f.name || '').toLowerCase().includes(q));
+      };
+      // Finds a folder anywhere on the phone by its name (breadth first, a few levels deep)
+      const findFolderPathByName = (name) => {
+        const q = String(name || '').trim().toLowerCase();
+        const queueDirs = [{ path: '/storage/emulated/0', depth: 0 }];
+        let calls = 0;
+        while (queueDirs.length && calls < 120) {
+          const cur = queueDirs.shift();
+          calls++;
+          const r = docCall('transferListFolder', cur.path);
+          if (!r.ok) continue;
+          for (const sub of (r.folders || [])) {
+            if (String(sub.name || '').toLowerCase() === q) return sub.path;
+            if (cur.depth < 3) queueDirs.push({ path: sub.path, depth: cur.depth + 1 });
+          }
+        }
+        return '';
+      };
+      const docList = () => ((state.browse && state.browse.files) || []).filter((f) => docKind(f));
 
-      // File and folder actions requested by JARVIS
       const runTool = (name, args) => {
         switch (name) {
           case 'list_folders': {
@@ -2654,23 +2694,48 @@
             return { ok: true, text: 'Searching for "' + (args.query || '') + '" in the tray.' };
           }
           case 'open_item': {
+            // Built-in viewers first: documents open in the document viewer, photos and videos in Stage
             const f = jarvisFileByName(args.name);
             if (!f) return { ok: false, notFound: true, text: '' };
+            overlay.hidden = true;
+            if (docKind(f)) {
+              openDoc(f);
+              return { ok: true, text: 'Opened ' + f.name + ' in the document viewer. Say "read ' + f.name + '" to hear it.' };
+            }
+            const idx = (state.items || []).findIndex((x) => x.name === f.name);
+            if (idx >= 0) {
+              state.index = idx;
+              closeFolderToStage();
+              renderStage();
+              return { ok: true, text: 'Showing ' + f.name + ' in Stage.' };
+            }
             if (!window.AndroidDirectStorage) return { ok: false, text: 'Opening files works in the Media Studio app.' };
             try {
               AndroidDirectStorage.openWithExternal(f.contentUri || f.url || '', f.path || '', f.mime || '');
             } catch (e) {
               return { ok: false, text: 'I could not open ' + f.name + '.' };
             }
-            return { ok: true, text: 'Opening ' + f.name + '.' };
+            return { ok: true, text: 'Opened ' + f.name + ' in another app, because it is not in this folder list.' };
           }
-          case 'read_text': {
-            const f = jarvisFileByName(args.name);
-            if (!f) return { ok: false, text: 'I could not find "' + args.name + '" in this folder.' };
-            const r = docCall('docReadText', f.path || '', f.contentUri || f.url || '');
-            if (!r.ok) return { ok: false, text: 'I cannot read ' + f.name + ' as text. ' + (r.error || '') };
-            const txt = String(r.text || '');
-            return { ok: true, text: f.name + ':\n' + (txt.length > 1500 ? txt.slice(0, 1500) + '…' : txt) };
+          case 'read_aloud': {
+            const docs = docList();
+            if (!state.browse) return { ok: false, text: 'Open the folder with the document first, then ask me to read it.' };
+            const name = fileName(args);
+            const f = name ? jarvisFileByName(name) : null;
+            if (f && docKind(f)) {
+              overlay.hidden = true;
+              openDoc(f);
+              speakAct('speak');
+              return { ok: true, text: 'Reading ' + f.name + ' aloud. Say "stop reading" to stop.' };
+            }
+            if (!docs.length) return { ok: false, text: 'No PDF, Word, Excel or text files in this folder.' };
+            const list = docs.slice(0, 30).map((d, i) => (i + 1) + '. ' + d.name);
+            const head = name ? 'I could not find "' + name + '". ' : '';
+            return { ok: false, choose: true, options: docs.map((d) => d.name), text: head + 'Which one should I read? Type the number or name:\n' + list.join('\n') };
+          }
+          case 'stop_read': {
+            speakAct('speakStop');
+            return { ok: true, text: 'Stopped reading.' };
           }
           case 'info_item': {
             const f = jarvisFileByName(args.name);
@@ -2679,46 +2744,40 @@
             return { ok: true, text: f.name + '\nSize: ' + (f.sizeFormatted || fmtBytes(f.sizeBytes)) + '\nType: ' + (f.mime || f.type) + '\nDate: ' + when + '\nPath: ' + (f.path || 'not available') };
           }
           case 'move_items': {
-            const dest = jarvisFolderByName(args.destination);
-            if (!dest) return { ok: false, text: 'I could not find the folder "' + args.destination + '".' };
-            if (!dest.path) return { ok: false, text: dest.name + ' has no storage path, so I cannot move files into it.' };
+            let dest = jarvisFolderByName(args.destination);
+            let destPath = dest && dest.path ? dest.path : '';
+            if (!destPath) destPath = findFolderPathByName(args.destination);
+            if (!destPath) return { ok: false, text: 'I could not find a folder called "' + args.destination + '" on this phone.' };
             const files = (args.names || []).map((n) => jarvisFileByName(n)).filter(Boolean).filter((f) => f.path);
             if (!files.length) return { ok: false, text: 'None of those files are in this folder. Open the folder they are in first.' };
             const payload = files.map((f) => ({ uri: f.contentUri || '', path: f.path }));
-            const r = docCall('transferMedia', JSON.stringify(payload), dest.path, true);
+            const r = docCall('transferMedia', JSON.stringify(payload), destPath, true);
             if (!r.ok) return { ok: false, text: 'Not moved: ' + (r.error || 'unknown error') };
             if (state.browseId !== undefined) browseTo(state.browseId, state.browseName, false);
-            return { ok: true, text: 'Moved ' + (r.done || 0) + ' file(s) to ' + dest.name + (r.failed ? ', ' + r.failed + ' not done' : '') + '.' };
+            return { ok: true, text: 'Moved ' + (r.done || 0) + ' file(s) to ' + (dest ? dest.name : args.destination) + (r.failed ? ', ' + r.failed + ' not done' : '') + '.' };
           }
           default:
             return { ok: false, text: 'Unknown request.' };
         }
       };
 
-      const jarvisFolderByName = (name) => {
-        const q = String(name || '').trim().toLowerCase();
-        const list = state.folderMeta || [];
-        return list.find((f) => String(f.name || '').toLowerCase() === q)
-          || list.find((f) => q && String(f.name || '').toLowerCase().includes(q));
-      };
-      const jarvisFileByName = (name) => {
-        const q = String(name || '').trim().toLowerCase();
-        const files = (state.browse && state.browse.files) || [];
-        return files.find((f) => String(f.name || '').toLowerCase() === q)
-          || files.find((f) => q && String(f.name || '').toLowerCase().includes(q));
-      };
-
+      // ----- messages from the JARVIS page -----
       window.addEventListener('message', (e) => {
         const d = e.data;
         if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
         const V = window.AndroidVoice;
+        if (d.type === 'ready') {
+          frameReady = true;
+          while (queue.length) toFrame(queue.shift());
+          return;
+        }
         if (d.type === 'tool') {
           const r = runTool(d.name, d.args || {});
-          toFrame({ type: 'tool-result', id: d.id, ok: !!r.ok, text: r.text || '', notFound: !!r.notFound });
+          toFrame({ type: 'tool-result', id: d.id, ok: !!r.ok, text: r.text || '', notFound: !!r.notFound, choose: !!r.choose, options: r.options || [] });
           return;
         }
         if (d.type === 'listen') {
-          if (!V) return noVoice(d.id);
+          if (!V) { toFrame({ type: 'voice', event: 'error', id: d.id, text: 'unavailable' }); toFrame({ type: 'voice', event: 'end', id: d.id, text: '' }); return; }
           if (!V.hasMic()) V.requestMic();
           V.listen(d.lang || 'en-IN', d.id);
           return;
@@ -2731,8 +2790,112 @@
         }
         if (d.type === 'speakStop') { if (V) V.stopSpeak(); }
       });
+
+      // ----- floating icon: 1 tap = mic, 2 taps = chat, 3 taps = quick actions; it can be dragged -----
+      const POS_KEY = 'aet.jarvisFloatPos';
+      const QUICK_KEY = 'aet.jarvisLastQuick';
+      const QUICK = [
+        { label: 'What time is it', text: 'what time is it' },
+        { label: 'Battery', text: 'check battery' },
+        { label: 'Help: what can you do', text: 'help' },
+        { label: 'List folders', text: 'list folders' },
+        { label: 'List files here', text: 'list files' },
+        { label: 'Stop reading', text: 'stop reading' },
+        { label: 'Open the folder tray', text: '__tray' }
+      ];
+      const readPos = () => { try { return JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (e) { return null; } };
+      const savePos = (p) => { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (e) {} };
+      const clampPos = (x, y) => {
+        const w = float ? float.offsetWidth : 56, h = float ? float.offsetHeight : 56;
+        return { x: Math.max(4, Math.min(window.innerWidth - w - 4, x)), y: Math.max(4, Math.min(window.innerHeight - h - 4, y)) };
+      };
+      const placeFloat = (p) => {
+        if (!float) return;
+        const c = clampPos(p.x, p.y);
+        float.style.left = c.x + 'px';
+        float.style.top = c.y + 'px';
+        float.style.right = 'auto';
+        float.style.bottom = 'auto';
+      };
+      if (float) {
+        const saved = readPos();
+        if (saved) placeFloat(saved);
+        window.addEventListener('resize', () => { const p = readPos(); if (p) placeFloat(p); });
+
+        let downX = 0, downY = 0, startX = 0, startY = 0, dragging = false, taps = 0, timer = null, down = false;
+        float.addEventListener('pointerdown', (e) => {
+          down = true; dragging = false;
+          downX = e.clientX; downY = e.clientY;
+          const r = float.getBoundingClientRect();
+          startX = r.left; startY = r.top;
+          try { float.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        float.addEventListener('pointermove', (e) => {
+          if (!down) return;
+          const dx = e.clientX - downX, dy = e.clientY - downY;
+          if (!dragging && Math.hypot(dx, dy) > 8) dragging = true;
+          if (dragging) placeFloat({ x: startX + dx, y: startY + dy });
+        });
+        float.addEventListener('pointerup', () => {
+          if (!down) return;
+          down = false;
+          if (dragging) {
+            const r = float.getBoundingClientRect();
+            savePos({ x: r.left, y: r.top });
+            return;
+          }
+          taps++;
+          clearTimeout(timer);
+          if (taps >= 3) { taps = 0; openQuick(); return; }
+          timer = setTimeout(() => {
+            const n = taps;
+            taps = 0;
+            if (n === 1) sendToJarvis({ type: 'control', action: 'mic' });
+            else if (n === 2) openJarvis();
+          }, 330);
+        });
+      }
+
+      // Quick-action sheet: pick one action, it runs now and is remembered as the last choice
+      const openQuick = () => {
+        if (!sheet) return;
+        const last = (() => { try { return localStorage.getItem(QUICK_KEY) || ''; } catch (e) { return ''; } })();
+        const list = document.getElementById('jsList');
+        list.innerHTML = '';
+        QUICK.forEach((q) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'js-opt' + (q.label === last ? ' is-last' : '');
+          b.textContent = q.label;
+          b.addEventListener('click', () => runQuick(q.label, q.text));
+          list.appendChild(b);
+        });
+        sheet.hidden = false;
+      };
+      const runQuick = (label, text) => {
+        try { localStorage.setItem(QUICK_KEY, label); } catch (e) {}
+        if (sheet) sheet.hidden = true;
+        if (text === '__tray') {
+          overlay.hidden = true;
+          if (typeof openFolderTray === 'function') openFolderTray();
+          return;
+        }
+        sendToJarvis({ type: 'run', text });
+        overlay.hidden = true;
+        openJarvis();
+      };
+      const jsRun = document.getElementById('jsRun');
+      const jsCustom = document.getElementById('jsCustom');
+      if (jsRun && jsCustom) jsRun.addEventListener('click', () => {
+        const t = jsCustom.value.trim();
+        if (!t) return;
+        jsCustom.value = '';
+        runQuick('Custom: ' + t.slice(0, 24), t);
+      });
+      const jsClose = document.getElementById('jsClose');
+      if (jsClose && sheet) jsClose.addEventListener('click', () => { sheet.hidden = true; });
     }
-    // The overlay markup sits at the end of the page, so wire it once the page is parsed
+    // The overlay and icon markup sit at the end of the page, so wire them once the page is parsed
     document.addEventListener('DOMContentLoaded', setupJarvis);
 
     window.onDirectStorageScanned = function() {
@@ -8275,6 +8438,29 @@
 <div id="jarvisOverlay" hidden>
   <div class="jarvis-bar"><span>J.A.R.V.I.S.</span><button id="jarvisCloseBtn" type="button" aria-label="Close JARVIS">✕</button></div>
   <iframe id="jarvisFrame" name="jarvis-host" title="JARVIS assistant" src="about:blank"></iframe>
+</div>
+<style>
+#jarvisFloat { position: fixed; right: 12px; bottom: 96px; z-index: 390; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(0,240,255,.6); background: radial-gradient(circle at 35% 30%, #0b3a4a, #04131c); color: #00F0FF; font-size: 26px; line-height: 1; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 16px rgba(0,240,255,.35); touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; padding: 0; }
+#jarvisFloat.listening { box-shadow: 0 0 0 4px rgba(255,92,122,.55), 0 0 18px rgba(255,92,122,.55); border-color: #ff5c7a; }
+#jarvisSheet { position: fixed; inset: 0; z-index: 410; background: rgba(2,8,14,.72); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+#jarvisSheet[hidden] { display: none; }
+#jarvisSheet .js-card { width: 100%; max-width: 420px; max-height: 80vh; overflow: auto; background: #071a24; border: 1px solid rgba(0,240,255,.35); border-radius: 16px; padding: 14px; color: #dff9ff; }
+#jarvisSheet .js-title { font-weight: 700; color: #00F0FF; margin-bottom: 10px; }
+#jarvisSheet .js-opt { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 12px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(0,240,255,.3); background: rgba(0,240,255,.06); color: #dff9ff; font-size: 0.95rem; }
+#jarvisSheet .js-opt.is-last { border-color: #00F0FF; background: rgba(0,240,255,.2); }
+#jarvisSheet .js-custom { display: flex; gap: 8px; margin: 10px 0; }
+#jarvisSheet .js-custom input { flex: 1; min-width: 0; min-height: 44px; border-radius: 10px; border: 1px solid rgba(0,240,255,.3); background: #040a14; color: #dff9ff; padding: 8px 10px; }
+#jarvisSheet .js-custom button, #jarvisSheet #jsClose { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(0,240,255,.5); background: transparent; color: #00F0FF; }
+#jarvisSheet #jsClose { width: 100%; }
+</style>
+<button id="jarvisFloat" type="button" aria-label="JARVIS: tap for mic, double tap for chat, triple tap for quick actions">🤖</button>
+<div id="jarvisSheet" hidden role="dialog" aria-label="JARVIS quick actions">
+  <div class="js-card">
+    <div class="js-title">Quick action</div>
+    <div id="jsList"></div>
+    <div class="js-custom"><input id="jsCustom" type="text" placeholder="Or type a command, e.g. read notes.pdf"><button id="jsRun" type="button">Run</button></div>
+    <button id="jsClose" type="button">Close</button>
+  </div>
 </div>
 </body>
 </html>

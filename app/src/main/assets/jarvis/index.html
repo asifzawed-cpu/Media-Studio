@@ -485,6 +485,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       }
     };
     Object.defineProperty(window, "speechSynthesis", { value: hostSynth, configurable: true });
+    post({ type: "ready" });
   })();
   </script>
 
@@ -643,6 +644,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <label class="field">Wake Words (comma-separated)
             <input id="cfgWakeWords" type="text" placeholder="hey jarvis, jarvis, ok jarvis, jarvice" />
           </label>
+          <div class="field"><label>Failure log (copy and send to Claude to plan the next update)</label>
+            <pre id="failLogBox" style="white-space:pre-wrap;max-height:160px;overflow:auto;font-size:11px;background:rgba(0,0,0,.3);padding:8px;border-radius:8px;margin:0 0 6px;">No failures logged yet.</pre>
+            <button class="btn-ghost" id="btnCopyFailLog" type="button">Copy log</button>
+            <button class="btn-ghost" id="btnClearFailLog" type="button">Clear log</button>
+          </div>
           <button class="btn-ghost" id="btnTestVoice">▶ Test Voice + Lip-Sync</button>
         </div>
 
@@ -1222,12 +1228,12 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       "Video player: MP4 plays in the app with double-tap sound, swipe seek, brightness and volume gestures, and lock. Other formats and audio open in the native player with resume, a mini window, fit and rotate.",
       "Audio: audio folders and files are shown and played.",
       "Face scan: groups photos by person, and search finds people by name.",
-      "Documents: read and edit text, Word, Excel and PDF pages.",
+      "Documents: open PDF, Word, Excel and text files in the app. Read aloud reads them to you.",
       "Vault: keep private files behind an unlock.",
       "Bin and backup: restore deleted files, and save or open a backup.",
       "CineFrame Studio: make videos and collages from photos and clips, with text, live photos and a timeline.",
       "Games, chat and object search are also in the app.",
-      "Voice: say 'Hey Jarvis' when wake mode is on, or tap the mic. Talk mode makes me speak my replies."
+      "Voice: tap the floating JARVIS icon once for the mic, twice to open the chat, three times for quick actions. Talk mode makes me speak my replies."
     ];
 
     const APP_CONTEXT = "You are inside Media Studio Pro, a photo and video gallery app. Its features: " + APP_FEATURES.join(" ") + " ";
@@ -1235,7 +1241,61 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     function fileCommandHelp() {
       return "Here is what I can do in Media Studio Pro:\n• " + APP_FEATURES.join("\n• ")
         + "\n\nFile commands: 'list folders', 'open folder Camera', 'list files', 'search sunset', "
-        + "'open IMG_1024.jpg', 'read notes.txt', 'info holiday.mp4', 'move a.jpg, b.jpg to Backup'.";
+        + "'open IMG_1024.jpg', 'read notes.pdf' (read aloud), 'stop reading', 'info holiday.mp4', "
+        + "'move a.jpg, b.jpg to Backup'.";
+    }
+
+    // ----- failure log: every command that did not work is kept, so it can be sent to Claude for the next update -----
+    const FAIL_KEY = "jarvis.failLog";
+    function failLog() {
+      try { return JSON.parse(localStorage.getItem(FAIL_KEY) || "[]"); } catch (_) { return []; }
+    }
+    function renderFailLog() {
+      const box = document.getElementById("failLogBox");
+      if (!box) return;
+      const list = failLog();
+      box.textContent = list.length
+        ? list.map((x) => x.t + "  |  " + x.input + "  |  " + x.reason).join("\n")
+        : "No failures logged yet.";
+    }
+    function logFailure(input, reason) {
+      try {
+        const list = failLog();
+        list.push({ t: new Date().toISOString(), input: String(input || "").slice(0, 200), reason: String(reason || "").slice(0, 300) });
+        localStorage.setItem(FAIL_KEY, JSON.stringify(list.slice(-200)));
+      } catch (_) {}
+      renderFailLog();
+    }
+    document.addEventListener("DOMContentLoaded", function wireFailLog() {
+      const copy = document.getElementById("btnCopyFailLog");
+      const clear = document.getElementById("btnClearFailLog");
+      if (copy) copy.addEventListener("click", () => {
+        const text = failLog().map((x) => x.t + " | " + x.input + " | " + x.reason).join("\n") || "No failures logged yet.";
+        try { navigator.clipboard.writeText(text); } catch (_) {}
+        addMsg("jarvis", "Failure log copied. Paste it to Claude to plan the next update.");
+      });
+      if (clear) clear.addEventListener("click", () => {
+        try { localStorage.removeItem(FAIL_KEY); } catch (_) {}
+        renderFailLog();
+      });
+      renderFailLog();
+    });
+
+    // Documents waiting for a choice (the file was not found, so JARVIS lists the documents here)
+    let readPick = null;
+    function pickFromOptions(text, options) {
+      const t = String(text || "").trim();
+      if (/^\d+$/.test(t)) return options[Number(t) - 1] || null;
+      const low = t.toLowerCase();
+      return options.find((o) => o.toLowerCase() === low) || options.find((o) => low && o.toLowerCase().includes(low)) || null;
+    }
+
+    // Shows a tool answer in the chat, and keeps the failure in the log
+    async function answer(r, input) {
+      addMsg("jarvis", r.text || (r.ok ? "Done." : "That did not work."));
+      if (!r.ok) logFailure(input, r.text || "not done");
+      if (r.choose && r.options && r.options.length) readPick = r.options;
+      return true;
     }
 
     // Returns true when the message was a file or folder command (and was answered here)
@@ -1244,47 +1304,45 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (!t) return false;
       const low = t.toLowerCase();
       let m;
+      if (readPick) {
+        const choice = pickFromOptions(t, readPick);
+        readPick = null;
+        if (choice) return answer(await window.jarvisHost.call("read_aloud", { name: choice }), t);
+        if (/^(cancel|no|never mind)$/.test(low)) { addMsg("jarvis", "Cancelled."); return true; }
+      }
       if (/^(help|what can you do|what are the features|features)\b/.test(low)) {
         addMsg("jarvis", fileCommandHelp());
         return true;
       }
-      if (/^(list|show)( all)?( the)? folders$/.test(low)) {
-        const r = await window.jarvisHost.call("list_folders", {});
-        addMsg("jarvis", r.text); return true;
+      if (/^(list|show)( all)?( the)? folders$/.test(low)) return answer(await window.jarvisHost.call("list_folders", {}), t);
+      if ((m = t.match(/^open folder\s+(.+)$/i))) return answer(await window.jarvisHost.call("open_folder", { name: m[1].trim() }), t);
+      if (/^(list|show)( the)? files\b/i.test(t) || /^what('?s| is) in (this|the) folder/i.test(t)) return answer(await window.jarvisHost.call("list_files", {}), t);
+      if ((m = t.match(/^search(?: for)?\s+(.+)$/i))) return answer(await window.jarvisHost.call("search_files", { query: m[1].trim() }), t);
+      if (/^stop (reading|talking|speaking)$/.test(low)) return answer(await window.jarvisHost.call("stop_read", {}), t);
+      if ((m = t.match(/^(?:read|read aloud|read out)\s+(?:the\s+)?(?:file\s+)?(.+?)(?:\s+aloud)?$/i))) {
+        return answer(await window.jarvisHost.call("read_aloud", { name: m[1].trim() }), t);
       }
-      if ((m = t.match(/^open folder\s+(.+)$/i))) {
-        const r = await window.jarvisHost.call("open_folder", { name: m[1].trim() });
-        addMsg("jarvis", r.text); return true;
-      }
-      if (/^(list|show)( the)? files\b/i.test(t) || /^what('?s| is) in (this|the) folder/i.test(t)) {
-        const r = await window.jarvisHost.call("list_files", {});
-        addMsg("jarvis", r.text); return true;
-      }
-      if ((m = t.match(/^search(?: for)?\s+(.+)$/i))) {
-        const r = await window.jarvisHost.call("search_files", { query: m[1].trim() });
-        addMsg("jarvis", r.text); return true;
-      }
-      if ((m = t.match(/^(?:read|show text of)\s+(.+)$/i))) {
-        const r = await window.jarvisHost.call("read_text", { name: m[1].trim() });
-        addMsg("jarvis", r.text); return true;
-      }
-      if ((m = t.match(/^(?:info|details|properties)(?: of| for)?\s+(.+)$/i))) {
-        const r = await window.jarvisHost.call("info_item", { name: m[1].trim() });
-        addMsg("jarvis", r.text); return true;
-      }
+      if ((m = t.match(/^(?:info|details|properties)(?: of| for)?\s+(.+)$/i))) return answer(await window.jarvisHost.call("info_item", { name: m[1].trim() }), t);
       if ((m = t.match(/^move\s+(.+?)\s+to\s+(?:the\s+)?(?:folder\s+)?(.+)$/i))) {
         const names = m[1].split(/\s*,\s*|\s+and\s+/i).map((s) => s.trim()).filter(Boolean);
-        const r = await window.jarvisHost.call("move_items", { names: names, destination: m[2].trim() });
-        addMsg("jarvis", r.text); return true;
+        return answer(await window.jarvisHost.call("move_items", { names: names, destination: m[2].trim() }), t);
       }
       if ((m = t.match(/^open\s+(?:file\s+)?(.+)$/i))) {
         if (!window.jarvisHost.inHost) return false;
         const r = await window.jarvisHost.call("open_item", { name: m[1].trim() });
         if (r.notFound) return false; // not a file here: let JARVIS handle it (apps, websites)
-        addMsg("jarvis", r.text); return true;
+        return answer(r, t);
       }
       return false;
     }
+
+    // Commands from the floating icon and the quick-action sheet in the gallery
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (!d || d.src !== "host") return;
+      if (d.type === "control" && d.action === "mic") document.getElementById("btnMic").click();
+      if (d.type === "run" && d.text) handleSend(d.text);
+    });
 
     async function handleSend(text) {
       const clean = (text || "").trim();
@@ -1373,6 +1431,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       };
       recognition.onerror = (e) => {
         const code = e && e.error ? e.error : "unknown";
+        logFailure("mic", code);
         if (code === "not-allowed" || code === "service-not-allowed") {
           addMsg("jarvis", "Microphone permission is needed. Allow it in the phone's prompt, then tap the mic again.");
         } else if (code === "no-speech") {
