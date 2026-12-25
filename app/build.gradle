@@ -1,0 +1,77 @@
+plugins {
+    id 'com.android.application' version '8.5.2'
+}
+
+// Set by the GitHub workflow. Locally they are empty and the build falls back to version 1.
+def buildNumber = System.getenv('GITHUB_RUN_NUMBER')
+
+android {
+    namespace 'com.aetheria.tv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.aetheria.tv'
+        minSdk 24
+        targetSdk 35
+        // Each CI run gets a higher number, so every new APK installs as an update.
+        versionCode (buildNumber ? buildNumber.toInteger() : 1)
+        versionName '1.0.' + (buildNumber ?: '0')
+    }
+
+    // Signing: the key comes from GitHub secrets (see the workflow). Without the key file the build uses the default debug key.
+    def ciKey = file('aetheria-ci.jks')
+    if (ciKey.exists()) {
+        signingConfigs {
+            debug {
+                storeFile ciKey
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: ''
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'aetheria'
+                keyPassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: ''
+            }
+        }
+    }
+
+    // Two builds from one code base:
+    //  individual - the APK for personal use: all features, no trial, no purchase screen
+    //  play       - the Google Play build: 30-day trial, then the Pro upgrade (Play Billing / owner code)
+    flavorDimensions 'dist'
+    productFlavors {
+        individual { dimension 'dist' }
+        play { dimension 'dist' }
+    }
+    buildFeatures { buildConfig true }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ciKey.exists()) signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Google Play Billing: only the Play build sells the upgrade
+    playImplementation('com.android.billingclient:billing:9.2.1') {
+        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+    }
+    // Built-in player (Media3 / ExoPlayer): plays MKV and more than the WebView can
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-ui:1.4.1'
+    implementation 'androidx.media3:media3-session:1.4.1'
+    // PDF text reading (for PDF to Word)
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.2'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition-devanagari:16.0.2'
+    // Google Play Billing: the one-time Pro upgrade
+}
+
+// Kotlin 1.8+ stdlib already contains the jdk7 and jdk8 classes; the old separate modules clash with it
+configurations.all {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+}

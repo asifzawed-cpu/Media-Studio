@@ -1,0 +1,92 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # The Ubuntu runner already ships the Android SDK (ANDROID_HOME + sdkmanager),
+      # so no setup-android action is needed.
+      - name: Install SDK packages
+        run: |
+          # Locate the preinstalled sdkmanager (newest cmdline-tools version) and put it on PATH
+          SDK_BIN=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -n 1)
+          echo "$SDK_BIN" >> "$GITHUB_PATH"
+          export PATH="$SDK_BIN:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "platforms;android-34" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7 (with cache)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # The signing key lives in GitHub secrets, never in the code. Without the secret the
+      # build still runs, signed with the default debug key.
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/aetheria-ci.jks
+            echo "Signing key ready"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; using the default debug key"
+          fi
+
+      - name: Build individual APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: gradle assembleIndividualDebug --no-daemon --stacktrace
+
+      # Google Play build: release bundle (.aab), signed with the same key when the secret is set
+      - name: Build Google Play bundle
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: gradle bundlePlayRelease --no-daemon --stacktrace
+
+      - name: Upload Play bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aetheria-Play-AAB
+          path: app/build/outputs/bundle/playRelease/*.aab
+          if-no-files-found: error
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aetheria-TV-Gallery-APK
+          path: app/build/outputs/apk/individual/debug/*.apk
+          if-no-files-found: error
+
+      # Also publish the APK as a plain file on one release. It downloads directly (no zip
+      # wrapper, which can corrupt the file) and each build replaces the previous one.
+      - name: Publish APK to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/individual/debug/app-individual-debug.apk Aetheria-TV-Gallery.apk
+          gh release delete latest-apk --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest-apk Aetheria-TV-Gallery.apk \
+            --title "Latest APK" \
+            --notes "Built from commit ${GITHUB_SHA:0:7}. Download Aetheria-TV-Gallery.apk and install it." \
+            --prerelease --target "$GITHUB_SHA" \
+          || gh release upload latest-apk Aetheria-TV-Gallery.apk --clobber
