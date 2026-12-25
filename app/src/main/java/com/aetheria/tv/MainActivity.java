@@ -120,6 +120,8 @@ import org.json.JSONObject;
 
 
 public class MainActivity extends Activity {
+    static final int REQ_MIC_WEB = 103;
+    private android.webkit.PermissionRequest pendingWebMic;
 
     private WebView webView;
     private StorageBridge bridge;
@@ -383,8 +385,6 @@ public class MainActivity extends Activity {
 public static class StorageBridge {
 
     static final int REQ_PERMS = 101;
-    static final int REQ_MIC_WEB = 103;
-    private android.webkit.PermissionRequest pendingWebMic;
     static final int REQ_DELETE = 102;
 
     private final MainActivity activity;
