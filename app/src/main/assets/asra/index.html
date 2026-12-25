@@ -708,7 +708,10 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             </label>
           </div>
           <div class="field"><label>Wake words: say one of these to wake ASRA</label>
-            <div id="wakeList" style="display:flex;flex-direction:column;gap:6px;margin:6px 0;"></div>
+            <details class="wake-dd" id="wakeDD">
+              <summary id="wakeSummary">Wake words</summary>
+              <div id="wakeList" style="display:flex;flex-direction:column;gap:6px;margin:8px 0;"></div>
+            </details>
             <div style="display:flex;gap:6px;">
               <input id="cfgWakeCustom" type="text" placeholder="Add your own wake word" style="flex:1;min-width:0;" />
               <button class="btn-ghost" id="btnAddWake" type="button">Add</button>
@@ -1360,7 +1363,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       try {
         const list = failLog();
         list.push({ t: new Date().toISOString(), input: String(input || "").slice(0, 200), reason: String(reason || "").slice(0, 300) });
-        localStorage.setItem(FAIL_KEY, JSON.stringify(list.slice(-200)));
+        localStorage.setItem(FAIL_KEY, JSON.stringify(list.slice(-10)));
       } catch (_) {}
       renderFailLog();
     }
@@ -1879,12 +1882,84 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const f = e.target.files?.[0];
       if (!f) return;
       const r = new FileReader();
-      r.onload = () => { cfg.photo = r.result; cfg.faceStyle = "photo"; saveCfg(); applyAvatar(); };
+      r.onload = () => centerFacePhoto(r.result).then((url) => {
+        cfg.photo = url; cfg.faceStyle = "photo"; saveCfg(); applyAvatar();
+        addMsg("jarvis", "Photo set as your avatar, with the face centred.");
+      });
       r.readAsDataURL(f);
     });
+    function chooseFace(style) {
+      if (style === "photo" && !cfg.photo) { addMsg("jarvis", "Upload a face photo first, then choose it."); return; }
+      cfg.faceStyle = style; saveCfg(); applyAvatar();
+    }
+    document.getElementById("cfgFaceStyle").addEventListener("change", (e) => chooseFace(e.target.value));
     document.getElementById("btnResetAvatar").addEventListener("click", () => {
-      cfg.photo = ""; cfg.faceStyle = "svg"; saveCfg(); applyAvatar();
+      chooseFace(document.getElementById("cfgFaceStyle").value);
     });
+
+    // Uploaded photo: find the face (bundled face model when available) and crop a square centred on it
+    let faceApiReady = null;
+    function loadFaceApi() {
+      if (faceApiReady) return faceApiReady;
+      faceApiReady = new Promise((resolve, reject) => {
+        const bridge = window.AndroidFaceModels;
+        if (!bridge) { reject(new Error("no face bridge")); return; }
+        const realFetch = window.fetch.bind(window);
+        const PREFIX = "aet-face/";
+        window.fetch = (input, init) => {
+          const u = typeof input === "string" ? input : ((input && input.url) || "");
+          const at = u.indexOf(PREFIX);
+          if (at < 0) return realFetch(input, init);
+          const name = u.slice(at + PREFIX.length).split("?")[0];
+          const size = bridge.size(name);
+          if (size < 0) return Promise.resolve(new Response("", { status: 404 }));
+          const out = new Uint8Array(size);
+          let pos = 0;
+          for (let i = 0; pos < size; i++) {
+            const bin = atob(bridge.chunk(name, i));
+            if (!bin.length) break;
+            for (let k = 0; k < bin.length && pos < size; k++) out[pos++] = bin.charCodeAt(k);
+          }
+          return Promise.resolve(new Response(out, { status: 200 }));
+        };
+        const sc = document.createElement("script");
+        sc.src = "../face/face-api.min.js";
+        sc.onload = () => faceapi.nets.tinyFaceDetector.loadFromUri(PREFIX).then(resolve, reject);
+        sc.onerror = () => reject(new Error("face library"));
+        document.head.appendChild(sc);
+      });
+      return faceApiReady;
+    }
+    function detectFaceBox(img) {
+      return loadFaceApi()
+        .then(() => faceapi.detectSingleFace(img, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })))
+        .then((d) => (d ? d.box : null))
+        .catch(() => null);
+    }
+    function centerFacePhoto(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          detectFaceBox(img).then((box) => {
+            const W = img.naturalWidth, H = img.naturalHeight;
+            let cx = W / 2, cy = H * 0.38, side = Math.min(W, H);
+            if (box) {
+              cx = box.x + box.width / 2;
+              cy = box.y + box.height / 2;
+              side = Math.min(Math.min(W, H), Math.max(box.width, box.height) * 2.2);
+            }
+            const sx = Math.max(0, Math.min(Math.round(cx - side / 2), W - side));
+            const sy = Math.max(0, Math.min(Math.round(cy - side / 2), H - side));
+            const c = document.createElement("canvas");
+            c.width = 256; c.height = 256;
+            c.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 256, 256);
+            resolve(c.toDataURL("image/jpeg", 0.9));
+          });
+        };
+        img.onerror = () => resolve(src);
+        img.src = src;
+      });
+    }
 
     
     // ── Live Voice-Based Radial Ray Visualizer (60fps Canvas) ──
@@ -2031,6 +2106,44 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       }
     }
 
+    // Wake matching accepts synonyms and near-spellings ("Hellow assit" for "Hello assist")
+    const WAKE_SYN = [["hey", "hi", "hello", "hallo", "halo", "hellow", "hullo", "hay"], ["assist", "assistant", "assit", "assistent", "asist"]];
+    function levenshtein(a, b) {
+      const m = a.length, n = b.length;
+      let prev = Array.from({ length: n + 1 }, (_, j) => j);
+      for (let i = 1; i <= m; i++) {
+        const cur = [i];
+        for (let j = 1; j <= n; j++) {
+          cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        prev = cur;
+      }
+      return prev[n];
+    }
+    function wordSim(a, b) {
+      if (a === b) return 1;
+      if (WAKE_SYN.some((g) => g.includes(a) && g.includes(b))) return 0.92;
+      return 1 - levenshtein(a, b) / Math.max(a.length, b.length);
+    }
+    function findWake(low) {
+      const words = low.split(" ").filter(Boolean);
+      for (const phrase of getWakeList()) {
+        const pw = phrase.split(" ").filter(Boolean);
+        const k = pw.length;
+        if (!k) continue;
+        for (let i = 0; i + k <= words.length; i++) {
+          let total = 0, ok = true;
+          for (let j = 0; j < k; j++) {
+            const sim = wordSim(pw[j], words[i + j]);
+            if (sim < 0.72) { ok = false; break; }
+            total += sim;
+          }
+          if (ok && total / k >= 0.8) return { phrase, after: words.slice(i + k).join(" ").trim() };
+        }
+      }
+      return null;
+    }
+
     function startWakeLoop() {
       if (!cfg.wakeEnabled || !SpeechRec) return;
       if (recognition || wakeRec) return;
@@ -2042,13 +2155,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         wakeRec.onresult = (e) => {
           const text = (e.results?.[0]?.[0]?.transcript || "").trim();
           const low = normWake(text);
-          const list = getWakeList();
-          const hit = list.find((w) => low.includes(w));
-          if (!hit) return;
+          const m = findWake(low);
+          if (!m) return;
           micCue();
-          // Extract command spoken right after wake word
-          const idx = low.indexOf(hit);
-          const after = low.slice(idx + hit.length).trim();
+          // The command is whatever was said after the wake phrase
+          const after = m.after;
           stopWakeLoop();
           if (after.length >= 2) {
             if (cfg.autoAction === false) { document.getElementById("userInput").value = after; addMsg("jarvis", "Heard: " + after + ". Press send to run it."); }
@@ -2104,23 +2215,38 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     function renderWakeList() {
       const box = document.getElementById("wakeList");
       if (!box) return;
+      const offered = cfg.wakeOffered || [];
+      const active = new Set(cfg.wakePhrases || []);
+      const sum = document.getElementById("wakeSummary");
+      if (sum) sum.textContent = "Wake words (" + offered.filter((p) => active.has(p)).length + " active)";
       box.innerHTML = "";
-      (cfg.wakeOffered || []).forEach((phrase) => {
-        const row = document.createElement("label");
+      offered.forEach((phrase) => {
+        const row = document.createElement("div");
         row.style.cssText = "display:flex;align-items:center;gap:8px;";
         const cb = document.createElement("input");
         cb.type = "checkbox";
-        cb.checked = (cfg.wakePhrases || []).includes(phrase);
+        cb.checked = active.has(phrase);
         cb.addEventListener("change", () => {
           const on = new Set(cfg.wakePhrases || []);
           if (cb.checked) on.add(phrase); else on.delete(phrase);
           cfg.wakePhrases = (cfg.wakeOffered || []).filter((x) => on.has(x));
-          saveCfg();
+          saveCfg(); renderWakeList();
         });
         const name = document.createElement("span");
+        name.style.cssText = "flex:1;min-width:0;";
         name.textContent = phrase;
-        row.appendChild(cb);
-        row.appendChild(name);
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn-ghost";
+        del.setAttribute("aria-label", "Delete wake word " + phrase);
+        del.style.cssText = "min-height:36px;padding:0 10px;";
+        del.textContent = "✕";
+        del.addEventListener("click", () => {
+          cfg.wakeOffered = (cfg.wakeOffered || []).filter((x) => x !== phrase);
+          cfg.wakePhrases = (cfg.wakePhrases || []).filter((x) => x !== phrase);
+          saveCfg(); renderWakeList();
+        });
+        row.appendChild(cb); row.appendChild(name); row.appendChild(del);
         box.appendChild(row);
       });
     }
