@@ -1442,6 +1442,12 @@
     @media (min-width: 640px) { .mm-grid { grid-template-columns: 1fr 1fr; } }
     .mm-branch { border: 1px solid rgba(var(--accent-rgb),0.45); border-radius: 14px; padding: 10px 12px; background: #0b1324; }
     .mm-title { color: var(--accent); font-weight: 800; margin-bottom: 6px; }
+    .mm-flow { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; margin: 0 auto 14px; max-width: 640px; }
+    .mm-flow span { padding: 6px 10px; border: 1px solid rgba(var(--accent-rgb),0.5); border-radius: 999px; font-size: .78rem; color: #cfe9ff; }
+    .mm-flow i { font-style: normal; color: var(--accent); }
+    .how-dd { margin: 6px 4px 8px; font-size: .8rem; color: #cfe9ff; }
+    .how-dd summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+    .how-dd p { margin: 6px 2px 0; line-height: 1.5; }
     .mm-branch ul { margin: 0; padding-left: 18px; color: #cfe9ff; font-size: 0.86rem; line-height: 1.55; }
     .props-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; background: rgba(0,0,0,0.65); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .props-card { width: min(92vw, 440px); max-height: 82vh; overflow-y: auto; background: #0b1324; border: 1px solid rgba(var(--accent-rgb),0.45); border-radius: 16px; padding: 14px; color: #e6f7ff; }
@@ -1934,7 +1940,7 @@
   <div id="guideOverlay" class="guide-overlay" hidden>
     <div class="guide-head"><span>How Media Studio Pro works</span><button id="guideCloseBtn" type="button">✕</button></div>
     <div id="guideMap"></div>
-    <div class="guide-credit">Powered by Asif and Rabiya</div>
+    <div class="guide-credit">Powered by Asif and Rabiya Busha</div>
   </div>
 
   <!-- File properties -->
@@ -2033,7 +2039,7 @@
   <aside id="drawer">
     <div class="drawer-header">
       <strong style="color:var(--accent);">Studio Controls (7 Menus)</strong>
-      <button id="closeDrawerBtn">✕</button>
+      <div style="display:flex;gap:8px;align-items:center;"><button id="drawerInfoBtn" type="button" class="info-btn" title="How to use" aria-label="How to use">i</button><button id="closeDrawerBtn">✕</button></div>
     </div>
     <div class="drawer-folder-box">
       <div style="font-size:0.78rem;color:#9cb3d1;margin:4px 0 6px;">Folder</div>
@@ -8390,12 +8396,58 @@
       ['Menu ☰', ['Tray View, Studio controls, Theme and colour', 'Folders and friend-room sync', 'Games: Tic-Tac-Toe, 2048, Memory Match']],
       ['Files', ['Select several to view in the stage', 'Copy, move, create folder, delete', 'ℹ shows name, size, date, location', 'Documents filter: PDF, Word, Excel, CSV and text. Tap a file to read it; ✏️ edits, 💾 saves', 'Edits keep the file layout (Word and Excel); the first save of each file keeps a backup in the app', 'Old .doc and .xls files open in another app (📤)']],
     ];
+    const GUIDE_FLOW = ['Pick a folder', 'Browse tiles', 'Open a file', 'Use the tools', 'Make and share'];
+    const GUIDE_EXTRA = [
+      ['ASRA assistant (voice)', ['One tap on the floating ASRA icon = mic, two taps = chat, three taps = quick actions. Drag it anywhere.', 'Say a wake word (for example "Hey Asif" or "Hello Aasra"), then your command. Wake words are a dropdown: tick to use, ✕ to delete.', 'Folder commands: "open Camera", "open the folder Download", "list the files", "read aloud".', 'Command Base: automatic action, keywords, Automations (record and replay) and the Not to do list.', 'Never: delete a folder by voice or text, or open the Bin for any action.', 'Settings: mic open/close sound on or off; Short or Long listening.']],
+      ['CineFrame Studio (Video Creator)', ['Open it from Advanced Gallery Manager → Video Creator.', 'Voice or tap through ASRA: collage, add title, text slide, play, restart, mute, transition, motion, duration, rotate, flip and filter.', 'Export is done inside CineFrame, not through ASRA.']],
+      ['Faces & people', ['Face scan finds faces in your photos and groups them by person.', 'Search a person\'s name in the tray search box.', 'The face models ship inside the app.']],
+      ['Locked folder, Bin & safety', ['Private locked folder: files you lock are hidden and kept only inside the app.', 'Bin: deleted files go to the Bin first and can be restored.', 'Folders are never deleted by voice or text.']],
+      ['Backup, cleanup & accessibility', ['Backup you control: tick what to back up, save it to a file you choose (such as Google Drive), and restore later. Nothing is sent to us.', 'Storage cleanup: tools to free space on this phone.', 'Accessibility pack: read-aloud and screen-reader labels; read-aloud works in the document viewer, the rest is still being finished.']],
+    ];
     function renderGuide() {
-      const branches = GUIDE.map(b => '<div class="mm-branch"><div class="mm-title">' + b[0] + '</div><ul>' +
+      const flow = '<div class="mm-flow">' + GUIDE_FLOW.map((x, i) => '<span>' + x + '</span>' + (i < GUIDE_FLOW.length - 1 ? '<i>→</i>' : '')).join('') + '</div>';
+      const branches = [...GUIDE, ...GUIDE_EXTRA].map(b => '<div class="mm-branch"><div class="mm-title">' + b[0] + '</div><ul>' +
         b[1].map(t => '<li>' + t + '</li>').join('') + '</ul></div>').join('');
-      $('guideMap').innerHTML = '<div class="mm-root">Media Studio Pro</div><div class="mm-grid">' + branches + '</div>';
+      $('guideMap').innerHTML = '<div class="mm-root">Media Studio Pro</div>' + flow + '<div class="mm-grid">' + branches + '</div>';
     }
     $('trayInfoBtn').onclick = () => { renderGuide(); $('guideOverlay').hidden = false; };
+    $('drawerInfoBtn').onclick = () => { renderGuide(); $('guideOverlay').hidden = false; };
+
+    // "How to use" dropdown on every drawer list and every advanced option
+    const HOW = {
+      'menu:games': 'Tic-Tac-Toe, 2048 and Memory Match. Open a game from this list and play.',
+      'menu:video': 'Advanced Gallery Manager: Video Creator, storage cleanup, the private locked folder, search in plain words, backup and the accessibility pack. Tap an option to open it.',
+      'menu:1': 'Visual & 3D spatial mode: choose how photos are shown in 3D.',
+      'menu:2': 'Screen zoom & fit: choose how a photo fills the screen. Pinch to zoom, double-tap to reset.',
+      'menu:3': 'Motion & animations: choose the motion used when you view photos.',
+      'menu:4': 'Transparent glass & enhance: the glass look and how bright or clear the screen appears.',
+      'menu:5': 'Frame style & corner: tile frame thickness, style and corner shape.',
+      'menu:8': 'File visibility: choose which files show in the gallery.',
+      'menu:6': 'Floating words: the words that float over the screen; turn them on or off.',
+      'menu:7': "Folders & friend-room sync: keep folders in step with a friend's phone.",
+      'adv:video': 'Make a video from your photos and clips, with text, music and transitions. Opens CineFrame Studio.',
+      'adv:cleanup': 'Storage cleanup: tools to free space on this phone.',
+      'adv:lock': 'Private locked folder: files you lock are hidden and kept only inside this app. The folder locks again when you leave the app.',
+      'adv:search': 'Search in plain words: type what you want to find; results come from your files on this phone.',
+      'adv:backup': 'Backup you control: tick what to back up, save it to a file you choose (such as Google Drive), and restore later. Nothing is sent to us. Bin and private locked files are not included.',
+      'adv:a11y': 'Accessibility pack: read-aloud and screen-reader labels. Read aloud works in the document viewer; the rest is still being finished.',
+    };
+    function addHow(anchorEl, key, where) {
+      const text = HOW[key];
+      if (!text || !anchorEl) return;
+      const d = document.createElement('details');
+      d.className = 'how-dd';
+      d.innerHTML = '<summary>ⓘ How to use this</summary><p></p>';
+      d.querySelector('p').textContent = text;
+      if (where === 'after') anchorEl.insertAdjacentElement('afterend', d); else anchorEl.prepend(d);
+    }
+    document.querySelectorAll('.menu-accordion[data-menu]').forEach(m => {
+      if (m.dataset.menu !== 'help') addHow(m.querySelector('.menu-acc-body'), 'menu:' + m.dataset.menu, 'prepend');
+    });
+    document.querySelectorAll('.adv-item').forEach(it => {
+      const h = it.querySelector('.adv-item-head');
+      if (h) addHow(h, 'adv:' + h.dataset.adv, 'after');
+    });
     $('guideCloseBtn').onclick = () => { $('guideOverlay').hidden = true; };
 
     // ===== File properties =====
