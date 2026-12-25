@@ -7703,6 +7703,7 @@
 
     function loadFaceLib() {
       if (window.faceapi) return Promise.resolve();
+      installFaceFetch();   // must be in place before face-api.js reads window.fetch
       return new Promise((resolve, reject) => {
         const sc = document.createElement('script');
         sc.src = FACE_LIB_URL;
