@@ -1712,14 +1712,14 @@
     .sum-list li { margin: 8px 0; line-height: 1.45; }
   
     /* Royal look for the launch folder screen and the subfolder screen. Icons and buttons are unchanged; the frame options still set the border. */
-    #folderGridOverlay .fg-tools, #folderTrayOverlay .tray-header {
+    #folderGridOverlay .fg-tools, #folderTrayOverlay .tray-header, #filterView .filter-head {
       border-radius: 18px;
       padding: 10px 12px;
       background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), rgba(12,20,40,.82);
       box-shadow: 0 0 0 1px rgba(231,193,90,.55), inset 0 1px 0 rgba(255,255,255,.25), 0 10px 24px rgba(0,0,0,.4);
       backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     }
-    #folderGridOverlay .fg-title { color: #f6e7b4; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
+    #folderGridOverlay .fg-title, #filterView .fg-title { color: #f6e7b4; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
     #folderGridOverlay .fg-tile, #folderTrayOverlay .tray-folder-row {
       background: linear-gradient(160deg, rgba(255,255,255,.12), rgba(255,255,255,.02) 50%, rgba(0,0,0,.25)), rgba(12,20,40,.85);
       backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -1728,7 +1728,7 @@
 
     /* Launch folder screen as in the folder tray preview: header badge, one folder per row, ⋮ at the right */
     #folderGridOverlay .fg-title { display: flex; align-items: center; gap: 10px; }
-    #folderGridOverlay .fg-title::before {
+    #filterView .fg-title::before, #folderGridOverlay .fg-title::before {
       content: '📁'; width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: grid; place-items: center; font-size: 20px;
       background: radial-gradient(circle at 30% 25%, #ffe9a6, #c8922f 60%, #6a4bd8);
       box-shadow: inset 0 -3px 6px rgba(0,0,0,.3), 0 4px 12px rgba(231,193,90,.35);
@@ -1808,22 +1808,23 @@
 
   <section id="filterView" class="filter-view tray-shape-square" hidden>
     <div class="filter-head">
-      <button id="filterBackBtn" type="button" aria-label="Back">←</button>
-      <button id="filterMenuBtn" type="button" aria-label="Menu" title="Menu">☰</button>
-      <div id="filterTitle">Filter</div>
+      <button id="filterBackBtn" class="fh-btn" type="button" aria-label="Back">←</button>
+      <button id="filterMenuBtn" class="fh-btn" type="button" aria-label="Menu" title="Menu">☰</button>
+      <strong id="filterTitle" class="fg-title">Filter</strong>
+      <div class="fh-view">
+        <button id="filterGridBtn" class="fh-btn fh-icon" type="button" aria-label="Grid view" title="Grid">▦</button>
+        <button id="filterDetailsBtn" class="fh-btn fh-icon" type="button" aria-label="Details view" title="Details">≣</button>
+        <div class="fh-sort-wrap" id="filterSortWrap">
+          <button id="filterSortBtn" class="fh-btn fh-icon" type="button" aria-label="Sort" title="Sort">⇅</button>
+          <div id="filterSortPanel" class="fh-sort-panel" hidden>
+            <button type="button" data-sort="date"><span>🕒 Date</span><span class="fh-dir"></span></button>
+            <button type="button" data-sort="name"><span>🔤 Name</span><span class="fh-dir"></span></button>
+            <button type="button" data-sort="size"><span>📏 Size</span><span class="fh-dir"></span></button>
+          </div>
+        </div>
+      </div>
     </div>
     <div id="filterChips" class="filter-chips"></div>
-    <div id="filterTools" class="filter-tools">
-      <button id="filterGridBtn" type="button" aria-label="Grid view">▦ Grid</button>
-      <button id="filterDetailsBtn" type="button" aria-label="Details view">≣ Details</button>
-      <label class="filter-sort-label">Sort
-        <select id="filterSort" aria-label="Sort by">
-          <option value="date">Date</option>
-          <option value="name">Name</option>
-          <option value="size">Size</option>
-        </select>
-      </label>
-    </div>
     <div id="filterGrid" class="filter-grid"></div>
   </section>
 
@@ -3560,15 +3561,35 @@
     function syncFilterTools() {
       $('filterGridBtn').classList.toggle('on', state.viewMode !== 'details');
       $('filterDetailsBtn').classList.toggle('on', state.viewMode === 'details');
-      $('filterSort').value = state.filterSort || 'date';
+      syncSortPanel();
     }
     $('filterGridBtn').onclick = () => { window.setViewMode('grid'); refreshFilterGrid(); syncFilterTools(); };
     $('filterDetailsBtn').onclick = () => { window.setViewMode('details'); refreshFilterGrid(); syncFilterTools(); };
-    $('filterSort').onchange = e => { state.filterSort = e.target.value; refreshFilterGrid(); };
+    // Sort panel attached to the sort button: tap a sort to pick it, tap the active one again to flip the order
+    function syncSortPanel() {
+      const key = state.filterSort || 'date';
+      const desc = state.filterDesc !== false;
+      document.querySelectorAll('#filterSortPanel button[data-sort]').forEach(b => {
+        const on = b.dataset.sort === key;
+        b.classList.toggle('on', on);
+        b.querySelector('.fh-dir').textContent = on ? (desc ? '▼' : '▲') : '';
+      });
+    }
+    $('filterSortBtn').onclick = e => { e.stopPropagation(); syncSortPanel(); $('filterSortPanel').hidden = !$('filterSortPanel').hidden; };
+    document.querySelectorAll('#filterSortPanel button[data-sort]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      const key = b.dataset.sort;
+      if (state.filterSort === key) state.filterDesc = !(state.filterDesc !== false);
+      else { state.filterSort = key; state.filterDesc = key !== 'name'; }   // date and size start newest / largest first
+      $('filterSortPanel').hidden = true;
+      refreshFilterGrid();
+    });
+    document.addEventListener('click', e => { if (!$('filterSortWrap').contains(e.target)) $('filterSortPanel').hidden = true; });
     // Sort: date (newest first), name (A–Z) or size (largest first); folder groups stay in order when grouped
     function sortFilterList(arr, grouped) {
-      const cmp = { date: (a, b) => (b.dateMs || 0) - (a.dateMs || 0), name: (a, b) => (a.name || '').localeCompare(b.name || ''), size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) }[state.filterSort || 'date'];
-      arr.sort((a, b) => (grouped ? (a.folderName || '').localeCompare(b.folderName || '') : 0) || cmp(a, b));
+      const asc = { date: (a, b) => (a.dateMs || 0) - (b.dateMs || 0), name: (a, b) => (a.name || '').localeCompare(b.name || ''), size: (a, b) => (a.sizeBytes || 0) - (b.sizeBytes || 0) }[state.filterSort || 'date'];
+      const sign = state.filterDesc !== false ? -1 : 1;
+      arr.sort((a, b) => (grouped ? (a.folderName || '').localeCompare(b.folderName || '') : 0) || sign * asc(a, b));
       return arr;
     }
     // A video plays its first 3 seconds on repeat (folder cards and the latest video in each folder)
@@ -9153,6 +9174,23 @@
     .filter-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--accent); }
     .filter-head-info { font-size: .72rem; color: #9cb3d1; white-space: nowrap; }
     .filter-caret { color: var(--accent); font-size: 1rem; }
+    /* Filter header = Folders header: gold glass bar, icon badge, grid / details / sort at the top-right */
+    .filter-view .filter-head { margin: 10px 12px 0; padding: 8px 10px; border: 0; border-radius: 18px; display: flex; align-items: center; gap: 4px; }
+    .filter-view .filter-head .fg-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filter-view .filter-head .fg-title::before { content: "📁"; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; background: radial-gradient(circle at 30% 25%, #ffe9a6, #c8922f 60%, #6a4bd8); box-shadow: inset 0 -3px 6px rgba(0,0,0,.3), 0 4px 12px rgba(231,193,90,.35); }
+    .fh-btn { min-width: 32px; height: 36px; padding: 0 2px; border: 0; background: transparent; color: #f6e7b4; font-size: 17px; border-radius: 10px; }
+    .filter-view .filter-head .fh-btn { border: 0; background: transparent; color: #f6e7b4; height: 36px; font-size: 17px; min-width: 32px; }
+    .fh-btn.on { background: rgba(231,193,90,.22); }
+    .fh-view { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: 0 0 auto; }
+    .fh-sort-wrap { position: relative; }
+    .fh-sort-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; min-width: 170px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: #0b1324; border: var(--frame-thickness) var(--frame-style) rgba(var(--accent-rgb), .5); border-radius: var(--frame-radius); box-shadow: 0 10px 24px rgba(0,0,0,.5); }
+    .fh-sort-panel[hidden] { display: none; }
+    .fh-sort-panel button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: #e6f2ff; font-size: .95rem; text-align: left; }
+    .fh-sort-panel button.on { background: rgba(var(--accent-rgb), .25); color: #fff; font-weight: 700; }
+    .fh-dir { color: var(--accent); font-size: .9rem; }
+    /* Folder rows follow the tray frame: thickness, style, corners and colour */
+    .filter-view .filter-folder-head { border: var(--frame-thickness) var(--frame-style) rgba(var(--accent-rgb), .45); border-radius: var(--frame-radius); background: #0b1324; }
+    .filter-view .filter-folder-head.open { border-color: var(--accent); }
 </style>
 <button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions"><img id="jarvisFloatImg" alt="" draggable="false" /></button>
 <div id="jarvisHint" class="jarvis-hint" hidden></div>
