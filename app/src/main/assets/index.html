@@ -3482,7 +3482,7 @@
     function filterViewShape() {
       const ov = $('folderTrayOverlay');
       const sh = ['tray-shape-square', 'tray-shape-hexagon', 'tray-shape-star'].find(c => ov.classList.contains(c)) || 'tray-shape-square';
-      $('filterView').className = 'filter-view ' + sh;
+      $('filterView').className = 'filter-view ' + sh + (state.viewMode === 'details' ? ' as-details' : '');
     }
     function closeFilterView() {
       const v = $('filterView');
@@ -3497,7 +3497,7 @@
       $('filterView').hidden = false;
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       const grid = $('filterGrid');
-      grid.className = (type === 'doc' || type === 'audio') ? 'filter-grid as-list' : 'filter-grid';
+      grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || state.viewMode === 'details') ? ' as-list' : '');
       grid.innerHTML = '<div class="filter-empty">Loading…</div>';
       if (type === 'doc' && !documentsGranted()) {
         grid.innerHTML = '<div class="filter-empty">Documents need "All files" access. Allow it in Settings, then try again.</div>';
@@ -3528,7 +3528,10 @@
 
     function renderFilterGrid(list, type) {
       const items = list.filter(it => it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      $('filterGrid').className = 'filter-grid' + ((type === 'doc' || type === 'audio' || state.viewMode === 'details') ? ' as-list' : '');
       state.filterItems = items;
+      state.filterLast = { list, type };
+      filterViewShape();
       const grid = $('filterGrid');
       grid.innerHTML = '';
       if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
@@ -8218,7 +8221,7 @@
     $('peopleScanBtn').onclick = () => { if (faceScanning) { faceCancel = true; setPeopleStatus('Stopping after this photo…'); } else scanFaces(); };
     // Search covers every file on the phone: the phone is searched after a short pause in typing
     // Grid or details view for the files in this folder; the button sits on the left of the search box
-    $('trayViewBtn').onclick = () => window.setViewMode(state.viewMode === 'details' ? 'grid' : 'details');
+    $('trayViewBtn').onclick = () => { window.setViewMode(state.viewMode === 'details' ? 'grid' : 'details'); if (!$('filterView').hidden && state.filterLast) { filterViewShape(); renderFilterGrid(state.filterLast.list, state.filterLast.type); } };
     let searchTimer = 0;
     $('traySearch').oninput = e => {
       state.trayQuery = e.target.value.trim();
