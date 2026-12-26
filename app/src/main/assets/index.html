@@ -1813,6 +1813,17 @@
       <div id="filterTitle">Filter</div>
     </div>
     <div id="filterChips" class="filter-chips"></div>
+    <div id="filterTools" class="filter-tools">
+      <button id="filterGridBtn" type="button" aria-label="Grid view">▦ Grid</button>
+      <button id="filterDetailsBtn" type="button" aria-label="Details view">≣ Details</button>
+      <label class="filter-sort-label">Sort
+        <select id="filterSort" aria-label="Sort by">
+          <option value="date">Date</option>
+          <option value="name">Name</option>
+          <option value="size">Size</option>
+        </select>
+      </label>
+    </div>
     <div id="filterGrid" class="filter-grid"></div>
   </section>
 
@@ -3518,13 +3529,45 @@
     function showFilterAgain() {
       $('filterView').hidden = false;
       filterViewShape();
+      pushLayer('filter');   // so the next Back closes the filter view, not the app
       if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
     }
     $('filterBackBtn').onclick = () => {
       if (state.typeFolder) { state.typeFolder = null; if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type); return; }
       closeFilterView();
     };
-    $('filterMenuBtn').onclick = () => { closeFilterView(); $('menuBtn').click(); };
+    // ☰ leaves the picture and the filter view behind, then opens the menu; Back closes the menu first
+    $('filterMenuBtn').onclick = () => {
+      dropLayer('stage'); dropLayer('filter');
+      state.stageReturn = null;
+      hideStage();
+      closeFilterView(true);
+      $('menuBtn').click();
+    };
+    // Grid / Details and sort, shared by every filter view
+    function refreshFilterGrid() { if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type); }
+    function syncFilterTools() {
+      $('filterGridBtn').classList.toggle('on', state.viewMode !== 'details');
+      $('filterDetailsBtn').classList.toggle('on', state.viewMode === 'details');
+      $('filterSort').value = state.filterSort || 'date';
+    }
+    $('filterGridBtn').onclick = () => { window.setViewMode('grid'); refreshFilterGrid(); syncFilterTools(); };
+    $('filterDetailsBtn').onclick = () => { window.setViewMode('details'); refreshFilterGrid(); syncFilterTools(); };
+    $('filterSort').onchange = e => { state.filterSort = e.target.value; refreshFilterGrid(); };
+    // Sort: date (newest first), name (A–Z) or size (largest first); folder groups stay in order when grouped
+    function sortFilterList(arr, grouped) {
+      const cmp = { date: (a, b) => (b.dateMs || 0) - (a.dateMs || 0), name: (a, b) => (a.name || '').localeCompare(b.name || ''), size: (a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0) }[state.filterSort || 'date'];
+      arr.sort((a, b) => (grouped ? (a.folderName || '').localeCompare(b.folderName || '') : 0) || cmp(a, b));
+      return arr;
+    }
+    // A video plays its first 3 seconds on repeat (folder cards and the latest video in each folder)
+    function loopPreview(v) {
+      v.muted = true; v.playsInline = true; v.preload = 'metadata';
+      v.addEventListener('timeupdate', () => { if (v.currentTime >= 3) v.currentTime = 0; });
+      v.addEventListener('ended', () => { v.currentTime = 0; v.play().catch(() => {}); });
+      v.addEventListener('loadeddata', () => { v.play().catch(() => {}); });
+      return v;
+    }
     $('stageBackBtn').onclick = () => window.aetheriaBack();
 
     // Read every folder's files in turn (one native browse at a time), then show the matching type
@@ -3609,6 +3652,11 @@
           img.className = 'filter-media';
           img.src = arr[0].thumb || arr[0].url; img.alt = ''; img.draggable = false;
           card.appendChild(img);
+        } else if (type === 'video') {
+          const v = loopPreview(document.createElement('video'));
+          v.className = 'filter-media';
+          v.src = arr[0].url;   // latest video in the folder, 3 s loop
+          card.appendChild(v);
         } else {
           const ic = document.createElement('div');
           ic.className = 'filter-ico';
@@ -3629,7 +3677,8 @@
 
     function renderFilterGrid(list, type) {
       const isAll = type === 'all';
-      const all = list.filter(it => (isAll || it.type === type) && (isAll || !state.typeFolder || it.folderName === state.typeFolder)).sort((a, b) => isAll ? ((a.folderName || '').localeCompare(b.folderName || '') || (b.dateMs || 0) - (a.dateMs || 0)) : (b.dateMs || 0) - (a.dateMs || 0));
+      const all = sortFilterList(list.filter(it => (isAll || it.type === type) && (isAll || !state.typeFolder || it.folderName === state.typeFolder)), isAll);
+      syncFilterTools();
       const items = all.slice(0, 400);   // keep the grid light on large folders
       state.filterItems = items;
       state.filterLast = { list, type };
@@ -3641,7 +3690,9 @@
       grid.innerHTML = '';
       if (all.length > items.length) grid.insertAdjacentHTML('beforeend', `<div class="filter-more">Showing the first ${items.length} of ${all.length}. Use a type to narrow it.</div>`);
       if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
-      const liveIdx = items.findIndex(it => it.type === 'video');
+      // The latest video of each folder is a 3-second loop preview (capped so a long list stays light)
+      const liveSet = new Set(); const seenFolder = new Set();
+      items.forEach((it, idx) => { if (it.type === 'video' && !seenFolder.has(it.folderName) && liveSet.size < 12) { seenFolder.add(it.folderName); liveSet.add(idx); } });
       let lastFolder = null;
       items.forEach((it, idx) => {
         if (type === 'all' && it.folderName !== lastFolder) {
@@ -3656,17 +3707,10 @@
         tile.type = 'button';
         tile.className = 'filter-tile';
         tile.title = it.name;
-        if (kind === 'video' && idx === liveIdx) {
-          const v = document.createElement('video');
+        if (kind === 'video' && liveSet.has(idx)) {
+          const v = loopPreview(document.createElement('video'));
           v.className = 'filter-media';
-          v.muted = true; v.playsInline = true; v.preload = 'metadata';
           v.src = it.url;
-          if (idx === liveIdx) {
-            // Latest video: live preview, 3 seconds on repeat
-            v.addEventListener('timeupdate', () => { if (v.currentTime >= 3) v.currentTime = 0; });
-            v.addEventListener('ended', () => { v.currentTime = 0; v.play().catch(() => {}); });
-            v.addEventListener('loadeddata', () => { v.play().catch(() => {}); });
-          }
           tile.appendChild(v);
         } else if (kind === 'image') {
           const img = document.createElement('img');
@@ -9011,6 +9055,11 @@
     .filter-tile { width: 100%; margin: 0; min-height: 0; height: auto; white-space: normal; font-size: .78rem; line-height: 1.2; }
     .filter-tile:hover { background: rgba(9,15,29,.9); border-color: rgba(var(--accent-rgb),.45); }
     .filter-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px 0; }
+    .filter-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 12px 0; }
+    .filter-tools button { padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(0,229,255,.35); background: rgba(0,0,0,.35); color: #cdf6ff; font-size: 12px; }
+    .filter-tools button.on { background: rgba(0,229,255,.25); color: #fff; }
+    .filter-sort-label { margin-left: auto; font-size: 12px; color: #cdf6ff; display: flex; gap: 6px; align-items: center; }
+    .filter-sort-label select { background: rgba(0,0,0,.45); color: #cdf6ff; border: 1px solid rgba(0,229,255,.35); border-radius: 8px; padding: 4px 6px; }
     .filter-chips button { padding: 6px 10px; border-radius: 999px; font-size: .78rem; }
     .filter-chips button.active { border-color: var(--accent); background: rgba(var(--accent-rgb),.25); color: #fff; }
     .filter-more { grid-column: 1 / -1; color: #9cb3d1; text-align: center; padding: 8px; font-size: .8rem; }
