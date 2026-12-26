@@ -1802,14 +1802,6 @@
         </button>
         <div id="folderDropdownPanel"></div>
       </div>
-      <div class="folder-dropdown-wrap" id="folderFilterWrap">
-        <button id="folderFilterBtn" class="folder-dropdown-btn" type="button" title="Filter">
-          <span>🔎</span>
-          <span class="folder-label-txt" id="folderFilterLabel">All folders</span>
-          <span>▼</span>
-        </button>
-        <div id="folderFilterPanel"></div>
-      </div>
       <button id="minTopBtn" title="Minimize Top Bar">▲</button>
     </div>
   </header>
@@ -1909,6 +1901,10 @@
           <button type="button" class="type-opt" data-ttype="doc">Documents</button>
           <button type="button" class="type-opt" data-ttype="file">Other files</button>
         </div>
+      </div>
+      <div class="sort-wrap" id="folderFilterWrap">
+        <button id="folderFilterBtn" type="button" title="Filter">🔎 <span id="folderFilterLabel">All folders</span> ▼</button>
+        <div id="folderFilterPanel"></div>
       </div>
       <button id="traySelectToggleBtn" type="button" style="display:none;"></button>
     </div>
@@ -8846,7 +8842,7 @@
 #jarvisSheet .js-custom button, #jarvisSheet #jsClose { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(0,240,255,.5); background: transparent; color: #00F0FF; }
 #jarvisSheet #jsClose { width: 100%; }
     /* ===== Folder filter (All folders or one folder; Video, Photos, Documents, Audio) ===== */
-    #folderFilterWrap #folderFilterPanel { right: auto; left: 0; }
+    #folderFilterWrap #folderFilterPanel { right: 0; left: auto; }
     .filter-sec { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: #7f98b8; padding: 6px 8px 4px; }
     .filter-types { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 8px; }
     .filter-types .type-opt { flex: 1 1 42%; padding: 8px; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb),.5); background: rgba(6,14,28,.85); color: #e6f2ff; font-weight: 700; }
