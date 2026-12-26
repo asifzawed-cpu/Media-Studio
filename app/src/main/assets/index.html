@@ -3635,6 +3635,19 @@
       arr.sort((a, b) => (grouped ? (a.folderName || '').localeCompare(b.folderName || '') : 0) || sign * asc(a, b));
       return arr;
     }
+    // Folder groups in the chosen order: date (newest file), name (A–Z) or size (total); direction from the sort menu
+    function sortFolderGroups(entries) {
+      const key = state.filterSort || 'date';
+      const sign = state.filterDesc !== false ? -1 : 1;
+      const val = {
+        date: arr => Math.max(0, ...arr.map(x => x.dateMs || 0)),
+        size: arr => arr.reduce((t, x) => t + (x.sizeBytes || 0), 0),
+      }[key];
+      return entries.sort((a, b) => {
+        if (key === 'name' || !val) return sign * a[0].localeCompare(b[0]);
+        return (sign * (val(a[1]) - val(b[1]))) || a[0].localeCompare(b[0]);
+      });
+    }
     // A video plays its first 3 seconds on repeat (folder cards and the latest video in each folder)
     function loopPreview(v) {
       v.muted = true; v.playsInline = true; v.preload = 'metadata';
@@ -3811,8 +3824,8 @@
       imgs.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
       if (!groups.size) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
       const noun = { video: ['video', 'videos'], image: ['photo', 'photos'], doc: ['document', 'documents'], audio: ['audio file', 'audio files'], file: ['file', 'files'] }[type] || ['file', 'files'];
-      [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([name, arr]) => {
-        arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      sortFolderGroups([...groups.entries()]).forEach(([name, arr]) => {
+        sortFilterList(arr, false);
         const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
         const card = document.createElement('button');
         card.type = 'button';
@@ -3831,8 +3844,7 @@
       const groups = new Map();
       all.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
       const shown = [];
-      [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(name => {
-        const arr = groups.get(name);
+      sortFolderGroups([...groups.entries()]).forEach(([name, arr]) => {
         const open = state.allOpen.has(name);
         const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
         const head = document.createElement('button');
