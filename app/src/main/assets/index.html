@@ -3573,10 +3573,7 @@
       v.addEventListener('loadeddata', () => { v.play().catch(() => {}); });
       return v;
     }
-    $('stageBackBtn').onclick = () => {
-      if (state.stageReturn === 'filter') { state.stageReturn = null; hideStage(); popLayer('stage'); showFilterAgain(); }
-      else window.aetheriaBack();
-    };
+    $('stageBackBtn').onclick = () => window.aetheriaBack();   // same as the Back swipe: picture → Folders tray
 
     // Read every folder's files in turn (one native browse at a time), then show the matching type
     function openFilterAll(type) {
