@@ -3572,6 +3572,7 @@
 
     // Read every folder's files in turn (one native browse at a time), then show the matching type
     function openFilterAll(type) {
+      if (type === 'all') state.allOpen = new Set();   // every fresh All view starts with folders closed
       filterViewShape();
       $('filterView').hidden = false;
       pushLayer('filter');
@@ -3634,9 +3635,49 @@
     }
 
     // Any type: first every folder and subfolder that holds it; tap one to see its files of that type
+    function fmtBytes(n) {
+      if (!n) return '';
+      const u = ['B', 'KB', 'MB', 'GB']; let i = 0; let x = n;
+      while (x >= 1024 && i < u.length - 1) { x /= 1024; i++; }
+      return (x >= 10 || i === 0 ? Math.round(x) : x.toFixed(1)) + ' ' + u[i];
+    }
+    // Preview on the tile: image thumb, the latest video as a 3 s loop (live), or a type icon
+    function filterThumb(kind, it, live) {
+      if (kind === 'image') {
+        const img = document.createElement('img');
+        img.className = 'filter-media'; img.src = it.thumb || it.url; img.alt = ''; img.draggable = false;
+        return img;
+      }
+      if (kind === 'video' && live) {
+        const v = loopPreview(document.createElement('video'));
+        v.className = 'filter-media'; v.src = it.url;
+        return v;
+      }
+      const ic = document.createElement('div');
+      ic.className = 'filter-ico';
+      ic.textContent = kind === 'video' ? '🎬' : kind === 'audio' ? '🎵' : kind === 'doc' ? '📄' : kind === 'file' ? '📎' : '🖼';
+      return ic;
+    }
+    function filterTxt(title, sub, metaCls) {
+      const txt = document.createElement('div'); txt.className = 'filter-txt';
+      const nm = document.createElement('div'); nm.className = 'filter-name'; nm.textContent = title;
+      const meta = document.createElement('div'); meta.className = ('filter-meta ' + (metaCls || '')).trim(); meta.textContent = sub;
+      txt.append(nm, meta);
+      return txt;
+    }
+    // One file tile: grid shows preview + name; details shows the same preview as a row with folder, size and date
+    function fileTile(it, kind, idx, live) {
+      const tile = document.createElement('button');
+      tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name;
+      tile.appendChild(filterThumb(kind, it, live));
+      const sub = [it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), it.dateMs ? new Date(it.dateMs).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      tile.appendChild(filterTxt(it.name, sub, 'filter-sub'));
+      tile.onclick = () => openFilterItem(idx);
+      return tile;
+    }
+
     function renderTypeFolders(imgs, grid, type) {
       state.filterItems = [];
-      grid.className = 'filter-grid';
       grid.innerHTML = '';
       const groups = new Map();
       imgs.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
@@ -3644,92 +3685,72 @@
       const noun = { video: ['video', 'videos'], image: ['photo', 'photos'], doc: ['document', 'documents'], audio: ['audio file', 'audio files'], file: ['file', 'files'] }[type] || ['file', 'files'];
       [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([name, arr]) => {
         arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+        const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'filter-tile filter-folder-card';
-        if (type === 'image') {
-          const img = document.createElement('img');
-          img.className = 'filter-media';
-          img.src = arr[0].thumb || arr[0].url; img.alt = ''; img.draggable = false;
-          card.appendChild(img);
-        } else if (type === 'video') {
-          const v = loopPreview(document.createElement('video'));
-          v.className = 'filter-media';
-          v.src = arr[0].url;   // latest video in the folder, 3 s loop
-          card.appendChild(v);
-        } else {
-          const ic = document.createElement('div');
-          ic.className = 'filter-ico';
-          ic.textContent = type === 'video' ? '🎬' : type === 'audio' ? '🎵' : type === 'doc' ? '📄' : '📎';
-          card.appendChild(ic);
-        }
-        const nm = document.createElement('div');
-        nm.className = 'filter-name';
-        nm.textContent = '📁 ' + name;
-        const meta = document.createElement('div');
-        meta.className = 'filter-meta';
-        meta.textContent = arr.length + ' ' + (arr.length === 1 ? noun[0] : noun[1]);
-        card.append(nm, meta);
+        card.title = name;
+        card.appendChild(filterThumb(type, arr[0], true));   // latest file of the folder is the preview
+        card.appendChild(filterTxt('📁 ' + name, arr.length + ' ' + (arr.length === 1 ? noun[0] : noun[1]) + (total ? ' · ' + fmtBytes(total) : ''), ''));
         card.onclick = () => { state.typeFolder = name; renderFilterGrid(state.filterLast.list, type); };
         grid.appendChild(card);
       });
     }
 
+    // All view: one collapsed row per folder (name, count, size, caret). Files render only for folders opened.
+    function renderAllFolders(all, grid) {
+      if (!state.allOpen) state.allOpen = new Set();
+      const groups = new Map();
+      all.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
+      const shown = [];
+      [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(name => {
+        const arr = groups.get(name);
+        const open = state.allOpen.has(name);
+        const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
+        const head = document.createElement('button');
+        head.type = 'button';
+        head.className = 'filter-folder-head' + (open ? ' open' : '');
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        const label = document.createElement('span'); label.className = 'filter-head-name'; label.textContent = '📁 ' + name;
+        const info = document.createElement('span'); info.className = 'filter-head-info'; info.textContent = arr.length + (arr.length === 1 ? ' file' : ' files') + (total ? ' · ' + fmtBytes(total) : '');
+        const caret = document.createElement('span'); caret.className = 'filter-caret'; caret.textContent = open ? '▴' : '▾';
+        head.append(label, info, caret);
+        head.onclick = () => { if (open) state.allOpen.delete(name); else state.allOpen.add(name); refreshFilterGrid(); };
+        grid.appendChild(head);
+        if (!open) return;
+        const cap = arr.slice(0, 200);   // keep an opened folder light
+        let liveDone = false;
+        cap.forEach(it => {
+          const live = !liveDone && it.type === 'video';   // latest video of this folder loops
+          if (live) liveDone = true;
+          const idx = shown.length; shown.push(it);
+          grid.appendChild(fileTile(it, it.type, idx, live));
+        });
+        if (arr.length > cap.length) grid.insertAdjacentHTML('beforeend', `<div class="filter-more">Showing the first ${cap.length} of ${arr.length} in ${name}. Use a type to narrow it.</div>`);
+      });
+      state.filterItems = shown;
+    }
+
     function renderFilterGrid(list, type) {
       const isAll = type === 'all';
       const all = sortFilterList(list.filter(it => (isAll || it.type === type) && (isAll || !state.typeFolder || it.folderName === state.typeFolder)), isAll);
-      syncFilterTools();
-      const items = all.slice(0, 400);   // keep the grid light on large folders
-      state.filterItems = items;
       state.filterLast = { list, type };
+      syncFilterTools();
       filterViewShape();
       const grid = $('filterGrid');
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
       if (!isAll) $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (state.typeFolder || 'folders');
       if (!isAll && !state.typeFolder) { renderTypeFolders(all, grid, type); return; }
       grid.innerHTML = '';
+      if (!all.length) { grid.innerHTML = `<div class="filter-empty">No ${isAll ? 'files' : FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; state.filterItems = []; return; }
+      if (isAll) { renderAllFolders(all, grid); return; }
+      const items = all.slice(0, 400);   // keep the grid light on large folders
+      state.filterItems = items;
       if (all.length > items.length) grid.insertAdjacentHTML('beforeend', `<div class="filter-more">Showing the first ${items.length} of ${all.length}. Use a type to narrow it.</div>`);
-      if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
       // The latest video of each folder is a 3-second loop preview (capped so a long list stays light)
       const liveSet = new Set(); const seenFolder = new Set();
       items.forEach((it, idx) => { if (it.type === 'video' && !seenFolder.has(it.folderName) && liveSet.size < 12) { seenFolder.add(it.folderName); liveSet.add(idx); } });
-      let lastFolder = null;
-      items.forEach((it, idx) => {
-        if (type === 'all' && it.folderName !== lastFolder) {
-          lastFolder = it.folderName;
-          const head = document.createElement('div');
-          head.className = 'filter-folder-head';
-          head.textContent = '📁 ' + lastFolder + ' · ' + all.filter(x => x.folderName === lastFolder).length + ' files';
-          grid.appendChild(head);
-        }
-        const kind = type === 'all' ? it.type : type;
-        const tile = document.createElement('button');
-        tile.type = 'button';
-        tile.className = 'filter-tile';
-        tile.title = it.name;
-        if (kind === 'video' && liveSet.has(idx)) {
-          const v = loopPreview(document.createElement('video'));
-          v.className = 'filter-media';
-          v.src = it.url;
-          tile.appendChild(v);
-        } else if (kind === 'image') {
-          const img = document.createElement('img');
-          img.className = 'filter-media';
-          img.src = it.thumb || it.url; img.alt = ''; img.draggable = false;
-          tile.appendChild(img);
-        } else {
-          const ic = document.createElement('div');
-          ic.className = 'filter-ico';
-          ic.textContent = kind === 'audio' ? '🎵' : kind === 'video' ? '🎬' : '📄';
-          tile.appendChild(ic);
-        }
-        const nm = document.createElement('div');
-        nm.className = 'filter-name';
-        nm.textContent = it.name;
-        tile.appendChild(nm);
-        tile.onclick = () => openFilterItem(idx);
-        grid.appendChild(tile);
-      });
+      items.forEach((it, idx) => grid.appendChild(fileTile(it, type, idx, liveSet.has(idx))));
     }
 
     // Tapping a file opens it in Stage view
@@ -9078,6 +9099,27 @@
     .filter-view.tray-shape-hexagon .filter-tile { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
     .filter-view.tray-shape-star .filter-tile { border-radius: 0; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
     .filter-view.tray-shape-square .filter-tile { border-radius: 12px; }
+    /* Filter view follows the tray view: same tile shape, frame style and corners */
+    .filter-view .filter-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 14px 12px 24px; }
+    .filter-view .filter-tile { border: var(--frame-thickness) var(--frame-style) rgba(var(--accent-rgb), .35); border-radius: var(--frame-radius); background: #0b1324; }
+    .filter-view.tray-shape-hexagon .filter-tile, .filter-view.tray-shape-star .filter-tile { border: none; background: transparent; }
+    .filter-view.tray-shape-hexagon .filter-ico, .filter-view.tray-shape-star .filter-ico { background: #0d172c; }
+    .filter-sub { display: none; }
+    .filter-txt { min-width: 0; }
+    /* Details: horizontal rows, preview on the left, folder name, count, size and date on the right */
+    .filter-view .filter-grid.as-list { grid-template-columns: 1fr; gap: 8px; }
+    .filter-view .filter-grid.as-list .filter-tile { display: flex !important; flex-direction: row !important; align-items: center; gap: 12px; padding: 8px 10px; height: auto !important; min-height: 72px; border-radius: var(--frame-radius) !important; clip-path: none !important; border: var(--frame-thickness) var(--frame-style) rgba(var(--accent-rgb), .35) !important; background: #0b1324 !important; }
+    .filter-view .filter-grid.as-list .filter-media, .filter-view .filter-grid.as-list .filter-ico { flex: 0 0 56px; width: 56px !important; height: 56px !important; border-radius: 8px; }
+    .filter-view .filter-grid.as-list .filter-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .filter-view .filter-grid.as-list .filter-name { padding: 0; min-height: 0; line-height: 1.25; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-view .filter-grid.as-list .filter-meta { padding: 0; line-height: 1.3; white-space: normal; }
+    .filter-view .filter-grid.as-list .filter-sub { display: block; }
+    /* All view: collapsible folder rows, caret at the right */
+    .filter-view .filter-folder-head { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; width: 100%; box-sizing: border-box; margin: 8px 0 0; padding: 10px 12px; height: auto !important; min-height: 0; background: rgba(9, 15, 29, .9); border: 1px solid rgba(var(--accent-rgb), .45); border-radius: var(--frame-radius); color: #e6f2ff; font: inherit; text-align: left; cursor: pointer; }
+    .filter-view .filter-folder-head.open { border-color: var(--accent); }
+    .filter-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--accent); }
+    .filter-head-info { font-size: .72rem; color: #9cb3d1; white-space: nowrap; }
+    .filter-caret { color: var(--accent); font-size: 1rem; }
 </style>
 <button id="jarvisFloat" type="button" aria-label="ASRA: tap for mic, double tap for chat, triple tap for quick actions"><img id="jarvisFloatImg" alt="" draggable="false" /></button>
 <div id="jarvisHint" class="jarvis-hint" hidden></div>
