@@ -410,11 +410,10 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .cb-add input { flex:1; min-width:0; }
 .chips-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
 
-/* Reading view: each card title has an ⓘ; its text opens right under the title and closes on an outside tap */
-.card h3 { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; }
-.card h3 .info-btn { flex:0 0 auto; width:28px; height:28px; border-radius:50%; border:1px solid rgba(0,240,255,.5); background:rgba(4,14,26,.7); color:#00F0FF; font-size:14px; font-weight:700; line-height:1; padding:0; }
-.card .read-pop { display:none; margin:6px 0 10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(0,240,255,.35); background:rgba(4,14,26,.92); color:var(--muted); font-size:12.5px; line-height:1.45; text-align:left; }
-.card .read-pop.open { display:block; }
+/* Card title: ⓘ (small) sits just before the caret on the right */
+.card h3 .info-btn { order:2; margin-left:auto; flex:0 0 auto; width:22px; height:22px; border-radius:50%; border:1px solid rgba(0,240,255,.45); background:rgba(4,14,26,.7); color:#00F0FF; font-size:11px; font-weight:700; line-height:1; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+.card h3 .caret { order:3; }
+.ci-text { margin:0; color:#d6ecff; font-size:14px; line-height:1.55; text-align:left; white-space:pre-line; }
 .card .hint { text-align:left; }
 .toggle-row span, .field, .field label { text-align:left; }
 
@@ -427,7 +426,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .cb-row > span, .cb-row b { overflow-wrap:anywhere; min-width:0; }
 /* Accordion: tap a card title to minimise or open it; one card open at a time */
 .card h3 { cursor:pointer; user-select:none; }
-.card h3 .caret { margin-left:auto; color:var(--cyan); font-size:14px; line-height:1; }
+.card h3 .caret { margin-left:6px; color:var(--cyan); font-size:14px; line-height:1; }
 .card.collapsed { gap:0; }
 .card.collapsed .card-body { display:none; }
 .card .card-body { display:flex; flex-direction:column; gap:10px; }
@@ -669,6 +668,14 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <div class="cb-add"><input id="cbNotWords" type="text" placeholder="Keywords, comma separated" /><button class="btn-ghost" id="btnAddNot" type="button">Add</button></div>
         </div>
       </section>
+
+      <!-- CARD INFO: ⓘ on each card opens its instructions in a glass pop-up -->
+      <div id="cardInfo" class="glass-guide" hidden>
+        <div class="gg-card" role="dialog" aria-labelledby="cardInfoTitle">
+          <div class="gg-head"><span id="cardInfoTitle"></span><button class="btn-ghost" id="btnCloseCardInfo" type="button" aria-label="Close">✕</button></div>
+          <p class="ci-text" id="cardInfoText"></p>
+        </div>
+      </div>
 
       <!-- GEMINI KEY GUIDE: glass pop-up; tap outside or ✕ to close -->
       <div id="geminiGuide" class="glass-guide" hidden>
@@ -2442,7 +2449,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     applyAvatar();
     addMsg("jarvis", "Systems online, sir. Tap the mic or type a command.");
   
-    // ----- Reading view for Command Base and Settings: ⓘ under each card title opens its text; outside tap closes -----
     const CARD_READING = {
       'Keywords you can say': 'Say or type any keyword below to run its command. Tap a keyword to fill it in the box.',
       'Quick actions': 'One tap runs the action now: battery, time, vibrate or open YouTube.',
@@ -2452,34 +2458,39 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       'Human Voice Options': 'Pick a voice preset, or a phone voice to override it. Pitch and speed change how ASRA sounds. Wake words are listed here too.',
       'Custom Human Face': 'Choose the avatar style, skin tone and hair colour. Upload your own photo to use it as the face, then tap Use Animated SVG Face.'
     };
+    // ⓘ opens the card's instructions in a glass pop-up (works whether the card is open or minimised)
     (function setupReadingViews() {
       const views = ['view-commands', 'view-settings'];
+      const info = document.getElementById('cardInfo');
+      const infoTitle = document.getElementById('cardInfoTitle');
+      const infoText = document.getElementById('cardInfoText');
+      const showInfo = (title, text) => {
+        infoTitle.textContent = title;
+        infoText.textContent = text;
+        info.hidden = false;
+      };
+      document.getElementById('btnCloseCardInfo').addEventListener('click', () => { info.hidden = true; });
+      info.addEventListener('click', e => { if (e.target === info) info.hidden = true; });
       views.forEach(id => {
         const view = document.getElementById(id);
         if (!view) return;
         view.querySelectorAll(':scope > .card').forEach(card => {
           const h = card.querySelector(':scope > h3');
           if (!h || h.querySelector('.info-btn')) return;
-          const texts = [...card.querySelectorAll(':scope > .hint')];
-          const pop = document.createElement('div');
-          pop.className = 'read-pop';
-          const fallback = CARD_READING[h.textContent.trim()] || '';
-          pop.textContent = texts.length ? texts.map(t => t.textContent.trim()).join(' ') : fallback;
-          texts.forEach(t => t.remove());
-          if (!pop.textContent) return;
+          const title = h.textContent.trim();
+          const hints = [...card.querySelectorAll(':scope > .hint')];
+          const text = hints.length ? hints.map(t => t.textContent.trim()).join(' ') : (CARD_READING[title] || '');
+          hints.forEach(t => t.remove());
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'info-btn';
-          btn.setAttribute('aria-label', 'About this card');
+          btn.setAttribute('aria-label', 'About ' + title);
           btn.textContent = 'i';
           btn.addEventListener('click', e => {
             e.stopPropagation();
-            const open = pop.classList.contains('open');
-            document.querySelectorAll('.read-pop.open').forEach(x => x.classList.remove('open'));
-            if (!open) pop.classList.add('open');
+            showInfo(title, text || 'No instructions for this card yet.');
           });
           h.appendChild(btn);
-          h.insertAdjacentElement('afterend', pop);
         });
       });
       // Accordion: each card's content folds under its title; opening one closes the others
@@ -2505,10 +2516,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           cards.forEach(c => { if (c !== card) { c.classList.add('collapsed'); const cr = c.querySelector(':scope > h3 .caret'); if (cr) cr.textContent = '▾'; } });
           setOpen(willOpen);
         });
-      });
-      document.addEventListener('click', e => {
-        if (e.target.closest('.read-pop, .info-btn')) return;
-        document.querySelectorAll('.read-pop.open').forEach(x => x.classList.remove('open'));
       });
     })();
 
