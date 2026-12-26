@@ -2479,6 +2479,7 @@
       if (shown('guideOverlay')) { document.getElementById('guideOverlay').hidden = true; return true; }
       if (shown('howPop')) { document.getElementById('howPop').hidden = true; return true; }
       if (shown('allInfoPop')) { document.getElementById('allInfoPop').hidden = true; return true; }
+      if (state.filterSelectActive) { exitFilterSelect(); return true; }
       if (!layers.length) {
         if ($('folderGridOverlay').classList.contains('open')) { $('folderGridOverlay').classList.remove('open'); return true; }
         // A picture is on stage with no layer open (the stage was shown without the folder tray):
@@ -3548,6 +3549,7 @@
     }
     // fromBack: the layer stack already handled it (Back or a picture opened from here)
     function closeFilterView(fromBack) {
+      if (state.filterSelectActive) exitFilterSelect();
       const v = $('filterView');
       v.hidden = true;
       v.classList.remove('open');
@@ -3647,7 +3649,7 @@
       renderFilterChips(type);
       const grid = $('filterGrid');
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
-      grid.innerHTML = '<div class="filter-empty">Loading…</div>';
+      grid.innerHTML = '';
       if (type === 'doc' && !documentsGranted()) {
         grid.innerHTML = '<div class="filter-empty">Documents need "All files" access. Allow it in Settings, then try again.</div>';
         return;
@@ -3656,17 +3658,19 @@
       const gen = state.filterGen = (state.filterGen || 0) + 1;
       // Every folder, then every subfolder found inside it, one native browse at a time
       const queue = filterFolders().map(f => ({ id: f.id, name: f.name }));
-      let calls = 0;
+      let calls = 0, doneN = 0;
+      setFilterProgress(0, Math.max(1, queue.length));
       const step = () => {
         if (gen !== state.filterGen) return;
         if (!queue.length || calls >= 400 || !window.AndroidDirectStorage) { state.aggCollect = null; state.filterAllList = out; return renderFilterGrid(out, type); }
         const f = queue.shift();
         calls++;
+        setFilterProgress(doneN, doneN + queue.length + 1);
         let done = false;
         let timer = null;
         const finish = (files, subs) => {
           if (done || gen !== state.filterGen) return;
-          done = true; clearTimeout(timer);
+          done = true; clearTimeout(timer); doneN++;
           out.push(...files.map(x => Object.assign({}, x, { folderName: f.name })));
           (subs || []).forEach(sf => { if (sf && sf.id && sf.name && !String(sf.name).startsWith('.')) queue.push({ id: sf.id, name: sf.name }); });
           step();
@@ -3676,6 +3680,15 @@
         try { window.AndroidDirectStorage.browseFolderAsync(f.id); } catch (e) { finish([], []); }
       };
       step();
+    }
+
+    // Loading bar with a percentage: folders read so far out of all folders (subfolders are added as found)
+    function setFilterProgress(done, total) {
+      const grid = $('filterGrid');
+      if (!$('fpFill')) grid.innerHTML = '<div class="filter-progress"><div class="fp-bar"><div id="fpFill" class="fp-fill"></div></div><div id="fpText" class="fp-text"></div></div>';
+      const pct = Math.min(100, Math.round(done / Math.max(1, total) * 100));
+      $('fpFill').style.width = pct + '%';
+      $('fpText').textContent = 'Loading folders… ' + pct + '%  (' + done + ' of ' + total + ')';
     }
 
     function renderFilterChips(current) {
@@ -3732,6 +3745,43 @@
       txt.append(nm, meta);
       return txt;
     }
+    // Hold a file for 0.45 s: the same action list as the tray (select, properties, stage, copy, move, zip, delete)
+    function attachFilterHold(tile, idx) {
+      let t = 0;
+      const cancel = () => { clearTimeout(t); t = 0; };
+      tile.addEventListener('pointerdown', () => { tile.dataset.held = ''; cancel(); t = setTimeout(() => { t = 0; tile.dataset.held = '1'; startFilterSelect(idx); }, 450); });
+      tile.addEventListener('pointerup', cancel);
+      tile.addEventListener('pointerleave', cancel);
+      tile.addEventListener('pointercancel', cancel);
+      tile.addEventListener('contextmenu', e => e.preventDefault());
+    }
+    function startFilterSelect(idx) {
+      state.items = state.filterItems || [];
+      state.selectMode = true; state.filterSelectActive = true;
+      state.selectedIndices = new Set([idx]); state.selectedFolders = new Set();
+      $('filterView').appendChild($('trayActionBar'));   // the tray's action bar, shown over the filter view
+      updateTraySelectionBar();
+      refreshFilterGrid();
+      if (navigator.vibrate) navigator.vibrate(20);
+    }
+    function toggleFilterSelect(idx) {
+      if (state.selectedIndices.has(idx)) state.selectedIndices.delete(idx); else state.selectedIndices.add(idx);
+      if (!state.selectedIndices.size) { exitFilterSelect(); return; }
+      updateTraySelectionBar();
+      refreshFilterGrid();
+    }
+    function exitFilterSelect() {
+      if (!state.filterSelectActive) return;
+      state.filterSelectActive = false; state.selectMode = false;
+      state.selectedIndices.clear();
+      const bar = $('trayActionBar');
+      bar.classList.remove('visible');
+      $('deleteActionDropdown').classList.remove('open');
+      $('folderTrayOverlay').appendChild(bar);
+      if (!$('filterView').hidden) refreshFilterGrid();
+    }
+    $('trayClearSelBtn').addEventListener('click', () => { if (state.filterSelectActive) exitFilterSelect(); });
+
     // One file tile: grid shows preview + name; details shows the same preview as a row with folder, size and date
     function fileTile(it, kind, idx, live) {
       const tile = document.createElement('button');
@@ -3739,7 +3789,9 @@
       tile.appendChild(filterThumb(kind, it, live));
       const sub = [it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), it.dateMs ? new Date(it.dateMs).toLocaleDateString() : ''].filter(Boolean).join(' · ');
       tile.appendChild(filterTxt(it.name, sub, 'filter-sub'));
-      tile.onclick = () => openFilterItem(idx);
+      tile.onclick = () => { if (tile.dataset.held === '1') { tile.dataset.held = ''; return; } if (state.filterSelectActive) { toggleFilterSelect(idx); return; } openFilterItem(idx); };
+      attachFilterHold(tile, idx);
+      if (state.filterSelectActive && state.selectedIndices && state.selectedIndices.has(idx)) tile.classList.add('sel');
       return tile;
     }
 
@@ -9220,6 +9272,11 @@
     .fh-info { min-width: 36px !important; width: 36px; height: 36px !important; border-radius: 50% !important; border: 1px solid rgba(231,193,90,.7) !important; font-size: 17px !important; font-weight: 800; font-style: normal; padding: 0; }
     .all-info-pop { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,6,14,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
     .all-info-pop[hidden] { display: none; }
+    .filter-progress { grid-column: 1 / -1; padding: 60px 20px; text-align: center; }
+    .fp-bar { height: 12px; border-radius: 999px; overflow: hidden; background: rgba(var(--accent-rgb), .15); border: 1px solid rgba(var(--accent-rgb), .35); }
+    .fp-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #ffe9a6); border-radius: 999px; transition: width .25s ease; }
+    .fp-text { margin-top: 10px; font-size: .85rem; color: #cdf6ff; }
+    .filter-view .filter-tile.sel { border-color: #00ff88 !important; box-shadow: 0 0 14px rgba(0,255,136,.55); }
     .aip-card { width: min(92vw, 420px); padding: 18px 20px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), rgba(12,20,40,.92); border: 1px solid rgba(231,193,90,.6); box-shadow: 0 0 0 1px rgba(231,193,90,.25), 0 16px 40px rgba(0,0,0,.6); color: #eef6ff; }
     .aip-title { color: #f6e7b4; font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
     .aip-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: .9rem; line-height: 1.4; color: #dbe8f8; }
