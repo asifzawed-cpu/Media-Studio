@@ -417,6 +417,20 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .card .read-pop.open { display:block; }
 .card .hint { text-align:left; }
 .toggle-row span, .field, .field label { text-align:left; }
+
+/* Keyword list: sorted, one block per keyword, text wraps inside the card */
+.kw-list { display:flex; flex-direction:column; }
+.kw { padding:10px 2px; border-bottom:1px solid rgba(0,240,255,.12); min-width:0; }
+.kw:last-child { border-bottom:0; }
+.kw b { display:block; color:#e6f7ff; font-size:14px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+.kw span { display:block; margin-top:3px; color:var(--muted); font-size:12.5px; line-height:1.45; overflow-wrap:anywhere; }
+.cb-row > span, .cb-row b { overflow-wrap:anywhere; min-width:0; }
+/* Accordion: tap a card title to minimise or open it; one card open at a time */
+.card h3 { cursor:pointer; user-select:none; }
+.card h3 .caret { margin-left:auto; color:var(--cyan); font-size:14px; line-height:1; }
+.card.collapsed { gap:0; }
+.card.collapsed .card-body { display:none; }
+.card .card-body { display:flex; flex-direction:column; gap:10px; }
 </style>
   <script>
   /* Host link: ASRA runs inside the Media Studio gallery (iframe named "jarvis-host").
@@ -614,7 +628,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         </div>
         <div class="card">
           <h3>Keywords you can say</h3>
-          <div class="cb-list" id="cbKeys"></div>
+          <div class="kw-list" id="cbKeys"></div>
         </div>
         <div class="card">
           <h3>Quick actions</h3>
@@ -1561,7 +1575,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     ];
     function renderCommandBase() {
       document.getElementById("cbAuto").checked = cfg.autoAction !== false;
-      document.getElementById("cbKeys").innerHTML = KEY_HELP.map(([k, v]) => `<div class="cb-row"><b>${cbEsc(k)}</b><span>${cbEsc(v)}</span></div>`).join("");
+      document.getElementById("cbKeys").innerHTML = [...KEY_HELP].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => `<div class="kw"><b>${cbEsc(k)}</b><span>${cbEsc(v)}</span></div>`).join("");
       document.getElementById("cbCustomList").innerHTML = cfg.customCmds.length
         ? cfg.customCmds.map((c, i) => `<div class="cb-row"><span>“${cbEsc(c.say)}” → ${cbEsc(c.does)}</span><button class="btn-ghost" data-del-cmd="${i}" type="button">Remove</button></div>`).join("")
         : '<p class="hint">No custom commands yet.</p>';
@@ -2439,6 +2453,30 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           });
           h.appendChild(btn);
           h.insertAdjacentElement('afterend', pop);
+        });
+      });
+      // Accordion: each card's content folds under its title; opening one closes the others
+      const cards = [...views].map(id => document.getElementById(id)).filter(Boolean).flatMap(v => [...v.querySelectorAll(':scope > .card')]);
+      cards.forEach((card, n) => {
+        const h = card.querySelector(':scope > h3');
+        if (!h) return;
+        const body = document.createElement('div');
+        body.className = 'card-body';
+        [...card.childNodes].forEach(node => { if (node !== h) body.appendChild(node); });
+        card.appendChild(body);
+        const caret = document.createElement('span');
+        caret.className = 'caret';
+        h.appendChild(caret);
+        const setOpen = open => {
+          card.classList.toggle('collapsed', !open);
+          caret.textContent = open ? '▴' : '▾';
+        };
+        setOpen(n === 0);
+        h.addEventListener('click', e => {
+          if (e.target.closest('.info-btn')) return;
+          const willOpen = card.classList.contains('collapsed');
+          cards.forEach(c => { if (c !== card) { c.classList.add('collapsed'); const cr = c.querySelector(':scope > h3 .caret'); if (cr) cr.textContent = '▾'; } });
+          setOpen(willOpen);
         });
       });
       document.addEventListener('click', e => {
