@@ -2398,7 +2398,12 @@
       else if (name === 'tray') closeFolderTray();
       else if (name === 'sound') $('closeSoundVideoBtn').click();
       else if (name === 'dest') $('closeDestModalBtn').click();
-      else if (name === 'stage') { hideStage(); openFolderTray(); }
+      else if (name === 'stage') {
+        hideStage();
+        if (state.stageReturn === 'filter') { state.stageReturn = null; showFilterAgain(); }
+        else openFolderTray();
+      }
+      else if (name === 'filter') closeFilterView(true);
       else if (name === 'games') closeGames();
       else if (name === 'doc') $('docClose').click();
       else if (name === 'adv') hideAdvSheet();
@@ -3490,10 +3495,18 @@
       const sh = ['tray-shape-square', 'tray-shape-hexagon', 'tray-shape-star'].find(c => ov.classList.contains(c)) || 'tray-shape-square';
       $('filterView').className = 'filter-view ' + sh + (state.viewMode === 'details' ? ' as-details' : '');
     }
-    function closeFilterView() {
+    // fromBack: the layer stack already handled it (Back or a picture opened from here)
+    function closeFilterView(fromBack) {
       const v = $('filterView');
       v.hidden = true;
       v.classList.remove('open');
+      if (!fromBack) popLayer('filter');
+    }
+    // Back from a picture: the filter grid comes back as it was
+    function showFilterAgain() {
+      $('filterView').hidden = false;
+      filterViewShape();
+      if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
     }
     $('filterBackBtn').onclick = () => {
       if (state.photoFolder) { state.photoFolder = null; if (state.filterLast) renderFilterGrid(state.filterLast.list, 'image'); return; }
@@ -3505,6 +3518,7 @@
     function openFilterAll(type) {
       filterViewShape();
       $('filterView').hidden = false;
+      pushLayer('filter');
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       state.filterAllList = null;
       state.photoFolder = null;
@@ -3652,7 +3666,8 @@
     function openFilterItem(idx) {
       state.items = state.filterItems || [];
       state.index = idx;
-      closeFilterView();
+      closeFilterView(true);
+      state.stageReturn = 'filter';
       closeFolderToStage();
       renderStage();
     }
