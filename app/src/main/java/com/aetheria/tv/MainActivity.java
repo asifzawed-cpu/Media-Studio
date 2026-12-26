@@ -4628,6 +4628,28 @@ public static class StorageBridge {
         }
     }
 
+    /** Renames one file in place (same folder). Returns the new path and name. */
+    @JavascriptInterface
+    public String renameFile(String path, String newName) {
+        try {
+            if (path == null || path.isEmpty()) throw new Exception("This file has no storage path");
+            String name = newName == null ? "" : newName.trim();
+            if (name.isEmpty() || name.contains("/") || name.contains("\\")) throw new Exception("Enter a valid name");
+            File src = new File(path);
+            if (!src.exists()) throw new Exception("File not found");
+            File dst = new File(src.getParentFile(), name);
+            if (dst.exists()) throw new Exception("A file with that name already exists");
+            if (!src.renameTo(dst)) throw new Exception("Could not rename. Allow All files access and try again");
+            MediaScannerConnection.scanFile(activity, new String[]{src.getAbsolutePath(), dst.getAbsolutePath()}, null, null);
+            JSONObject o = new JSONObject();
+            o.put("path", dst.getAbsolutePath());
+            o.put("name", dst.getName());
+            return docOk(o);
+        } catch (Exception e) {
+            return docErr(e);
+        }
+    }
+
     /** Lists the subfolders of a folder, for the copy/move picker. */
     @JavascriptInterface
     public String transferListFolder(String path) {

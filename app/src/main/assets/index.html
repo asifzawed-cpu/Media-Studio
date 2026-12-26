@@ -1584,7 +1584,7 @@
     html.a11y-contrast { --accent: #ffd400; }
     html.a11y-contrast button, html.a11y-contrast input, html.a11y-contrast select { border-color: #ffffff !important; }
     html.a11y-still *, html.a11y-still *::before, html.a11y-still *::after { animation: none !important; transition: none !important; }
-    .del-confirm { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 95; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+    .del-confirm { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 400; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
     .del-confirm.open { display: flex; }
     .del-card { width: min(92vw, 380px); background: #0b1324; border: 1px solid #ff5c7a; border-radius: 16px; padding: 16px; color: #eef6ff; box-sizing: border-box; }
     .del-title { font-size: 1.1rem; font-weight: 800; color: #ff5c7a; margin-bottom: 8px; }
@@ -1594,7 +1594,7 @@
     .del-btns { display: flex; gap: 10px; justify-content: flex-end; }
     .del-btns button { padding: 10px 16px; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb),0.45); background: #0b1324; color: #eef6ff; font-weight: 700; }
     .del-btns button.danger { border-color: #ff5c7a; color: #ff5c7a; }
-    .del-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 96; max-width: 90vw; background: #0b1324; color: #eef6ff; border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; font-size: 0.9rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; box-sizing: border-box; }
+    .del-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 401; max-width: 90vw; background: #0b1324; color: #eef6ff; border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; font-size: 0.9rem; opacity: 0; pointer-events: none; transition: opacity 0.2s; box-sizing: border-box; }
     .del-toast.show { opacity: 1; }
     /* v40: A-Z / 0-9 quick index on the folder tray */
     .alpha-index { display: none; position: fixed; right: 2px; top: 50%; transform: translateY(-50%); z-index: 56; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 10px; background: rgba(5,8,17,0.72); border: 1px solid rgba(var(--accent-rgb),0.35); max-height: 86vh; overflow: hidden; }
@@ -1630,6 +1630,9 @@
     .zip-input { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; margin: 10px 0; }
     .zip-row { display: flex; gap: 8px; justify-content: flex-end; }
     .zip-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid #bbb; background: #f4f4f4; }
+    .rn-row { display: flex; align-items: center; gap: 4px; }
+    .rn-row .rn-base { flex: 1; min-width: 0; margin: 10px 0; }
+    .rn-ext { color: #444; font-size: 16px; white-space: nowrap; }
     .html-preview { display: block; width: 100%; min-height: 75vh; border: 0; border-radius: 8px; background: #fff; }
     .pp-deck { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 10px 8px 24px; background: #2b2b2b; }
     .pp-slide { position: relative; overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
@@ -1964,6 +1967,7 @@
           <button class="del-dd-opt" id="actMoveToBtn" type="button">✂️ Move To Folder...</button>
           <button class="del-dd-opt" id="actNewFolderBtn" type="button">📁 Create New Folder</button>
           <button class="del-dd-opt" id="actZipBtn" type="button">🗜 Compress to ZIP</button>
+          <button class="del-dd-opt" id="actRenameBtn" type="button">✏️ Rename...</button>
           <button class="del-dd-opt danger" id="actDeleteBtn" type="button">🗑 Delete Selected</button>
         </div>
       </div>
@@ -2479,6 +2483,11 @@
       if (shown('guideOverlay')) { document.getElementById('guideOverlay').hidden = true; return true; }
       if (shown('howPop')) { document.getElementById('howPop').hidden = true; return true; }
       if (shown('allInfoPop')) { document.getElementById('allInfoPop').hidden = true; return true; }
+      const dlg = id => { const el = document.getElementById(id); return !!el && el.classList.contains('open'); };
+      if (dlg('delConfirm')) { $('delConfirmCancel').click(); return true; }
+      if (dlg('zipNameModal')) { $('zipNameCancel').click(); return true; }
+      if (dlg('renameModal')) { $('renameCancel').click(); return true; }
+      if ($('deleteActionDropdown').classList.contains('open')) { $('deleteActionDropdown').classList.remove('open'); return true; }
       if (state.filterSelectActive) { exitFilterSelect(); return true; }
       if (!layers.length) {
         if ($('folderGridOverlay').classList.contains('open')) { $('folderGridOverlay').classList.remove('open'); return true; }
@@ -7570,6 +7579,58 @@
         }
       }
     }
+
+    function askRenameName(item) {
+      return new Promise(resolve => {
+        let m = document.getElementById('renameModal');
+        if (!m) {
+          m = document.createElement('div');
+          m.id = 'renameModal';
+          m.className = 'zip-modal';
+          m.innerHTML = '<div class="zip-card"><div class="zip-title">Rename file</div><div class="rn-row"><input id="renameInput" class="zip-input rn-base" type="text" spellcheck="false"><span id="renameExt" class="rn-ext"></span></div><div class="zip-row"><button id="renameCancel" type="button">Cancel</button><button id="renameOk" type="button" class="zip-ok">Rename</button></div></div>';
+          document.body.appendChild(m);
+        }
+        const dot = item.name.lastIndexOf('.');
+        const base = dot > 0 ? item.name.slice(0, dot) : item.name;
+        const ext = dot > 0 ? item.name.slice(dot) : '';
+        const inp = document.getElementById('renameInput');
+        inp.value = base;
+        document.getElementById('renameExt').textContent = ext;
+        m.classList.add('open');
+        setTimeout(() => { inp.focus(); inp.select(); }, 50);
+        const done = v => {
+          m.classList.remove('open');
+          document.getElementById('renameOk').onclick = null;
+          document.getElementById('renameCancel').onclick = null;
+          resolve(v);
+        };
+        document.getElementById('renameOk').onclick = () => {
+          const b = inp.value.trim();
+          done(b ? b + ext : null);
+        };
+        document.getElementById('renameCancel').onclick = () => done(null);
+      });
+    }
+
+    $('actRenameBtn').onclick = async () => {
+      $('deleteActionDropdown').classList.remove('open');
+      const picked = Array.from(state.selectedIndices).map(i => state.items[i]).filter(Boolean);
+      if (picked.length !== 1 || !picked[0].path) { showDelToast('Select one file to rename'); return; }
+      const it = picked[0];
+      const newName = await askRenameName(it);
+      if (!newName || newName === it.name) return;
+      const r = docCall('renameFile', it.path, newName);
+      if (r.ok) {
+        it.path = r.path; it.name = r.name;
+        it.contentUri = '';
+        exitFilterSelect();
+        renderTrayItems();
+        showDelToast(`Renamed to ${r.name}`);
+        refreshFilesNow();
+      } else {
+        showDelToast(r.error || 'Could not rename the file');
+      }
+    };
 
     $('actZipBtn').onclick = async () => {
       $('deleteActionDropdown').classList.remove('open');
