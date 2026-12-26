@@ -1319,22 +1319,24 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     // What ASRA knows about Media Studio Pro (used for "what can you do" and in the AI prompt)
     const APP_FEATURES = [
-      "Folders: your phone storage as folder squares with file count and size. Search and sort them.",
-      "Folder tray: open a folder to see its photos, videos, audio and documents. Switch grid or details view.",
-      "Sort the tray by name, size, date or file type. Filter it to photos, videos, audio, documents or other files.",
+      "Folders: the main screen shows your phone storage as folder squares with file count and size. Search and sort them by name.",
+      "All folders: the All folders tile is an advanced view of every file, grouped by folder. Each folder opens as a row, and opening one closes the last. A loading bar shows the percentage while files are gathered.",
+      "Filter: next to the folder name, pick Video, Photos, Documents, Audio or Other. Each type lists its folders and opens files from there. The sort menu (⇅) holds grid or details view and sort by date, name or size, ascending or descending. The (i) button explains how to use it.",
+      "Folder tray: open a folder to see its photos, videos, audio and documents in grid or details view. Its frame, corner style, theme and colour come from the menu.",
       "Quick jump: the A-Z index on the right jumps to a name.",
-      "Select: tap files to select them, or press and hold for multi-select.",
-      "Actions on selected files: view in Stage, properties, copy to a folder, move to a folder, new folder, delete to the Bin.",
-      "Stage: view one photo or video at a time, with slideshows, 3D modes, zoom and fit.",
-      "Video player: MP4 plays in the app with double-tap sound, swipe seek, brightness and volume gestures, and lock. Other formats and audio open in the native player with resume, a mini window, fit and rotate.",
-      "Audio: audio folders and files are shown and played.",
+      "Select: tap files to select them. Press and hold a file to open its action list and select it.",
+      "Actions on selected files, from the Actions button at the bottom: Properties, View in Stage, Copy to folder, Move to folder, Create new folder, Compress to ZIP, Rename (edits the name and keeps the extension), and Delete (to the Bin after you confirm).",
+      "Stage: view one photo or video at a time, and swipe for the next or previous one. Back from a picture returns to its folder tray, and the ← button does the same.",
+      "Video previews: a video in a folder or filter loops silently for 3 seconds. The video player plays MP4 in the app with double-tap sound, swipe seek, brightness and volume gestures, and lock. Audio plays in the player, and documents open in the in-app viewer.",
+      "Back: the phone's Back button closes the topmost thing first, such as a pop-up, the Actions list, the selection, then the screen. On the main screen, press Back twice within 2 seconds to close the app.",
       "Face scan: groups photos by person, and search finds people by name.",
       "Documents: open PDF, Word, Excel and text files in the app. Read aloud reads them to you.",
       "Vault: keep private files behind an unlock.",
       "Bin and backup: restore deleted files, and save or open a backup.",
       "CineFrame Studio: make videos and collages from photos and clips, with text, live photos and a timeline.",
       "Games, chat and object search are also in the app.",
-      "Voice: tap the floating ASRA icon once for the mic, twice to open the chat, three times for quick actions. Talk mode makes me speak my replies."
+      "Voice: tap the floating ASRA icon once for the mic, twice to open the chat, three times for quick actions. Talk mode makes me speak my replies.",
+      "Limits: I never delete folders by voice or text, and I never open the Bin folder for any action."
     ];
 
     const APP_CONTEXT = "You are inside Media Studio Pro, a photo and video gallery app. Its features: " + APP_FEATURES.join(" ") + " ";
