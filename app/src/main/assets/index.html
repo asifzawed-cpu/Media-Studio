@@ -3523,7 +3523,7 @@
         const finish = files => {
           if (done || gen !== state.filterGen) return;
           done = true; clearTimeout(timer);
-          out.push(...files);
+          out.push(...files.map(x => Object.assign({}, x, { folderName: f.name })));
           step();
         };
         state.aggCollect = finish;
@@ -3554,7 +3554,7 @@
     }
 
     function renderFilterGrid(list, type) {
-      const all = list.filter(it => type === 'all' || it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      const all = list.filter(it => type === 'all' || it.type === type).sort((a, b) => type === 'all' ? ((a.folderName || '').localeCompare(b.folderName || '') || (b.dateMs || 0) - (a.dateMs || 0)) : (b.dateMs || 0) - (a.dateMs || 0));
       const items = all.slice(0, 400);   // keep the grid light on large folders
       $('filterGrid').className = 'filter-grid' + ((type === 'doc' || type === 'audio' || state.viewMode === 'details') ? ' as-list' : '');
       state.filterItems = items;
@@ -3565,7 +3565,15 @@
       if (all.length > items.length) grid.insertAdjacentHTML('beforeend', `<div class="filter-more">Showing the first ${items.length} of ${all.length}. Use a type to narrow it.</div>`);
       if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
       const liveIdx = items.findIndex(it => it.type === 'video');
+      let lastFolder = null;
       items.forEach((it, idx) => {
+        if (type === 'all' && it.folderName !== lastFolder) {
+          lastFolder = it.folderName;
+          const head = document.createElement('div');
+          head.className = 'filter-folder-head';
+          head.textContent = '📁 ' + lastFolder + ' · ' + all.filter(x => x.folderName === lastFolder).length + ' files';
+          grid.appendChild(head);
+        }
         const kind = type === 'all' ? it.type : type;
         const tile = document.createElement('button');
         tile.type = 'button';
@@ -8910,6 +8918,7 @@
     .filter-chips button.active { border-color: var(--accent); background: rgba(var(--accent-rgb),.25); color: #fff; }
     .filter-more { grid-column: 1 / -1; color: #9cb3d1; text-align: center; padding: 8px; font-size: .8rem; }
     .fg-tile.fg-all { border-color: var(--accent); }
+    .filter-folder-head { grid-column: 1 / -1; padding: 12px 4px 2px; color: var(--accent); font-weight: 700; font-size: .85rem; border-bottom: 1px solid rgba(var(--accent-rgb),.25); }
     .filter-view.tray-shape-hexagon .filter-tile { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
     .filter-view.tray-shape-star .filter-tile { border-radius: 0; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
     .filter-view.tray-shape-square .filter-tile { border-radius: 12px; }
