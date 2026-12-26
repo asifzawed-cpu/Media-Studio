@@ -409,6 +409,14 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .cb-add { display:flex; gap:6px; margin-top:8px; }
 .cb-add input { flex:1; min-width:0; }
 .chips-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+
+/* Reading view: each card title has an ⓘ; its text opens right under the title and closes on an outside tap */
+.card h3 { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; }
+.card h3 .info-btn { flex:0 0 auto; width:28px; height:28px; border-radius:50%; border:1px solid rgba(0,240,255,.5); background:rgba(4,14,26,.7); color:#00F0FF; font-size:14px; font-weight:700; line-height:1; padding:0; }
+.card .read-pop { display:none; margin:6px 0 10px; padding:10px 12px; border-radius:10px; border:1px solid rgba(0,240,255,.35); background:rgba(4,14,26,.92); color:var(--muted); font-size:12.5px; line-height:1.45; text-align:left; }
+.card .read-pop.open { display:block; }
+.card .hint { text-align:left; }
+.toggle-row span, .field, .field label { text-align:left; }
 </style>
   <script>
   /* Host link: ASRA runs inside the Media Studio gallery (iframe named "jarvis-host").
@@ -2392,6 +2400,52 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     syncSettingsUI();
     applyAvatar();
     addMsg("jarvis", "Systems online, sir. Tap the mic or type a command.");
-  </script>
+  
+    // ----- Reading view for Command Base and Settings: ⓘ under each card title opens its text; outside tap closes -----
+    const CARD_READING = {
+      'Keywords you can say': 'Say or type any keyword below to run its command. Tap a keyword to fill it in the box.',
+      'Quick actions': 'One tap runs the action now: battery, time, vibrate or open YouTube.',
+      'Custom keyword commands': 'Teach ASRA your own words. Type what you will say and what ASRA should do, then tap Add command.',
+      'Listening & Graph': 'Wake turns the wake words on or off. Talk makes ASRA speak its replies. Listening mode sets short or long listening. The graph shows each step of the last command.',
+      'Gemini AI Key (Free Tier)': 'Paste your free Google AI Studio key and choose a model, then tap Save AI Settings. The key stays on this device.',
+      'Human Voice Options': 'Pick a voice preset, or a phone voice to override it. Pitch and speed change how ASRA sounds. Wake words are listed here too.',
+      'Custom Human Face': 'Choose the avatar style, skin tone and hair colour. Upload your own photo to use it as the face, then tap Use Animated SVG Face.'
+    };
+    (function setupReadingViews() {
+      const views = ['view-commands', 'view-settings'];
+      views.forEach(id => {
+        const view = document.getElementById(id);
+        if (!view) return;
+        view.querySelectorAll(':scope > .card').forEach(card => {
+          const h = card.querySelector(':scope > h3');
+          if (!h || h.querySelector('.info-btn')) return;
+          const texts = [...card.querySelectorAll(':scope > .hint')];
+          const pop = document.createElement('div');
+          pop.className = 'read-pop';
+          const fallback = CARD_READING[h.textContent.trim()] || '';
+          pop.textContent = texts.length ? texts.map(t => t.textContent.trim()).join(' ') : fallback;
+          texts.forEach(t => t.remove());
+          if (!pop.textContent) return;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'info-btn';
+          btn.setAttribute('aria-label', 'About this card');
+          btn.textContent = 'i';
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            const open = pop.classList.contains('open');
+            document.querySelectorAll('.read-pop.open').forEach(x => x.classList.remove('open'));
+            if (!open) pop.classList.add('open');
+          });
+          h.appendChild(btn);
+          h.insertAdjacentElement('afterend', pop);
+        });
+      });
+      document.addEventListener('click', e => {
+        if (e.target.closest('.read-pop, .info-btn')) return;
+        document.querySelectorAll('.read-pop.open').forEach(x => x.classList.remove('open'));
+      });
+    })();
+</script>
 </body>
 </html>
