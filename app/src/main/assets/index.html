@@ -1812,6 +1812,7 @@
       <button id="filterMenuBtn" class="fh-btn" type="button" aria-label="Menu" title="Menu">☰</button>
       <strong id="filterTitle" class="fg-title">Filter</strong>
       <div class="fh-view">
+        <button id="filterInfoBtn" class="fh-btn fh-info" type="button" aria-label="Instructions" title="Instructions">i</button>
         <div class="fh-sort-wrap" id="filterSortWrap">
           <button id="filterSortBtn" class="fh-btn fh-icon" type="button" aria-label="Sort and view" title="Sort and view">⇅</button>
           <div id="filterSortPanel" class="fh-sort-panel" hidden>
@@ -1828,6 +1829,20 @@
     </div>
     <div id="filterChips" class="filter-chips"></div>
     <div id="filterGrid" class="filter-grid"></div>
+    <div id="allInfoPop" class="all-info-pop" hidden>
+      <div class="aip-card">
+        <div class="aip-title">All folders · how to use</div>
+        <ul>
+          <li>Every file from every folder, in one view.</li>
+          <li>Type chips: All, Video, Photos, Documents, Audio, Other.</li>
+          <li>Tap a folder row to open it; tap it again to close it. Only one folder is open at a time.</li>
+          <li>Tap a file: photos open in the picture view, videos and audio in the player, documents in the document viewer.</li>
+          <li>Top right: ⇅ sort (Date, Name, Size; tap again to reverse), ▦ grid and ≣ details.</li>
+          <li>Back closes the view and returns to the Folders list.</li>
+        </ul>
+        <div class="aip-hint">Tap anywhere to close</div>
+      </div>
+    </div>
   </section>
 
   <button id="restoreTopBtn" title="Show Top Bar">▼</button>
@@ -2463,6 +2478,7 @@
       if (shown('jarvisOverlay')) { document.getElementById('jarvisOverlay').hidden = true; return true; }
       if (shown('guideOverlay')) { document.getElementById('guideOverlay').hidden = true; return true; }
       if (shown('howPop')) { document.getElementById('howPop').hidden = true; return true; }
+      if (shown('allInfoPop')) { document.getElementById('allInfoPop').hidden = true; return true; }
       if (!layers.length) {
         if ($('folderGridOverlay').classList.contains('open')) { $('folderGridOverlay').classList.remove('open'); return true; }
         // A picture is on stage with no layer open (the stage was shown without the folder tray):
@@ -3565,6 +3581,8 @@
       $('filterDetailsBtn').classList.toggle('on', state.viewMode === 'details');
       syncSortPanel();
     }
+    $('filterInfoBtn').onclick = e => { e.stopPropagation(); $('filterSortPanel').hidden = true; $('allInfoPop').hidden = false; };
+    $('allInfoPop').onclick = () => { $('allInfoPop').hidden = true; };
     // Grid / Details inside the sort menu: changes only the filter grid (no full tray re-render)
     function setFilterViewMode(mode) {
       try {
@@ -8758,7 +8776,7 @@
       const allBtn = document.createElement('button');
       allBtn.className = 'fg-tile fg-all';
       allBtn.type = 'button';
-      allBtn.innerHTML = '<span class="fg-icon">🗂</span><span class="fg-name">All folders</span><span class="fg-meta">Every file from every folder</span>';
+      allBtn.innerHTML = '<span class="fg-icon">🗂</span><span class="fg-name">All folders</span><span class="fg-meta">Advanced view of each file: Photos, videos etc...</span>';
       allBtn.onclick = () => {
         $('folderGridOverlay').classList.remove('open');
         openAllFoldersView();
@@ -9156,6 +9174,14 @@
     .filter-chips button.active { border-color: var(--accent); background: rgba(var(--accent-rgb),.25); color: #fff; }
     .filter-more { grid-column: 1 / -1; color: #9cb3d1; text-align: center; padding: 8px; font-size: .8rem; }
     .fg-tile.fg-all { border-color: var(--accent); }
+    /* All folders tile: the same gold glass as the header, so it stands apart from the other folder rows */
+    #folderGridOverlay .fg-tile.fg-all {
+      background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), linear-gradient(135deg, #3b2f14, #1c1608 70%);
+      border: 1px solid rgba(231,193,90,.7) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 0 0 1px rgba(231,193,90,.35), 0 8px 18px rgba(0,0,0,.35);
+    }
+    #folderGridOverlay .fg-tile.fg-all .fg-name { color: #f6e7b4; font-weight: 700; }
+    #folderGridOverlay .fg-tile.fg-all .fg-meta { color: #e8d59a; }
     .filter-folder-head { grid-column: 1 / -1; padding: 12px 4px 2px; color: var(--accent); font-weight: 700; font-size: .85rem; border-bottom: 1px solid rgba(var(--accent-rgb),.25); }
     /* Fixed heights: some WebViews ignore aspect-ratio and collapsed the tiles to thin bars */
     .filter-view .filter-tile { display: block !important; height: auto !important; overflow: hidden !important; }
@@ -9191,6 +9217,13 @@
     .filter-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--accent); }
     .filter-head-info { font-size: .72rem; color: #9cb3d1; white-space: nowrap; }
     .filter-caret { color: var(--accent); font-size: 1rem; }
+    .fh-info { min-width: 36px !important; width: 36px; height: 36px !important; border-radius: 50% !important; border: 1px solid rgba(231,193,90,.7) !important; font-size: 17px !important; font-weight: 800; font-style: normal; padding: 0; }
+    .all-info-pop { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,6,14,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .all-info-pop[hidden] { display: none; }
+    .aip-card { width: min(92vw, 420px); padding: 18px 20px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), rgba(12,20,40,.92); border: 1px solid rgba(231,193,90,.6); box-shadow: 0 0 0 1px rgba(231,193,90,.25), 0 16px 40px rgba(0,0,0,.6); color: #eef6ff; }
+    .aip-title { color: #f6e7b4; font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
+    .aip-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: .9rem; line-height: 1.4; color: #dbe8f8; }
+    .aip-hint { margin-top: 12px; text-align: center; font-size: .78rem; color: #e8d59a; opacity: .85; }
     /* Filter header = Folders header: gold glass bar, icon badge, grid / details / sort at the top-right */
     .filter-view .filter-head { margin: 10px 12px 0; padding: 10px 12px; border: 0; border-radius: 18px; display: flex; align-items: center; gap: 4px; }
     .filter-view .filter-head .fg-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
