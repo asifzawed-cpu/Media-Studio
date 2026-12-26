@@ -2412,7 +2412,12 @@
       else if (name === 'dest') $('closeDestModalBtn').click();
       else if (name === 'stage') {
         hideStage();
-        if (state.stageReturn === 'filter') { state.stageReturn = null; showFilterAgain(); }
+        if (state.stageReturn === 'filter') {
+          // Back swipe from a picture opened in the filter view: back to the main Folders tray
+          state.stageReturn = null;
+          dropLayer('filter'); closeFilterView(true);
+          showFolderGrid();
+        }
         else openFolderTray();
       }
       else if (name === 'filter') {
@@ -3568,7 +3573,10 @@
       v.addEventListener('loadeddata', () => { v.play().catch(() => {}); });
       return v;
     }
-    $('stageBackBtn').onclick = () => window.aetheriaBack();
+    $('stageBackBtn').onclick = () => {
+      if (state.stageReturn === 'filter') { state.stageReturn = null; hideStage(); popLayer('stage'); showFilterAgain(); }
+      else window.aetheriaBack();
+    };
 
     // Read every folder's files in turn (one native browse at a time), then show the matching type
     function openFilterAll(type) {
@@ -3715,7 +3723,7 @@
         const info = document.createElement('span'); info.className = 'filter-head-info'; info.textContent = arr.length + (arr.length === 1 ? ' file' : ' files') + (total ? ' · ' + fmtBytes(total) : '');
         const caret = document.createElement('span'); caret.className = 'filter-caret'; caret.textContent = open ? '▴' : '▾';
         head.append(label, info, caret);
-        head.onclick = () => { if (open) state.allOpen.delete(name); else state.allOpen.add(name); refreshFilterGrid(); };
+        head.onclick = () => { state.allOpen = open ? new Set() : new Set([name]); refreshFilterGrid(); };   // one folder open at a time
         grid.appendChild(head);
         if (!open) return;
         const cap = arr.slice(0, 200);   // keep an opened folder light
@@ -3755,7 +3763,24 @@
 
     // Tapping a file opens it in Stage view
     function openFilterItem(idx) {
-      state.items = state.filterItems || [];
+      const list = state.filterItems || [];
+      const it = list[idx];
+      if (it && it.type === 'doc') {
+        // Documents open in the app's document viewer; closing it returns to the filter grid
+        closeFilterView(true);
+        state.docReturn = 'filter';
+        openDoc(it);
+        return;
+      }
+      if (it && it.type === 'audio') {
+        // Audio plays in the video player: the native one when the app has it, else the built-in player
+        closeFilterView(true);
+        if (hasNativePlayer() || needsExternalPlayer(it)) { showFilterAgain(); playExternal(it); return; }
+        state.soundReturn = 'filter';
+        openVideoWithSound(it);
+        return;
+      }
+      state.items = list;
       state.index = idx;
       closeFilterView(true);
       state.stageReturn = 'filter';
@@ -3999,7 +4024,7 @@
     function openVideoWithSound(item) {
       if (needsExternalPlayer(item) || hasNativePlayer()) { playExternal(item); return; }
       const all = getCurrentList();
-      sv.videos = all.filter(it => it.type === 'video');
+      sv.videos = all.filter(it => it.type === item.type);
       let i = sv.videos.indexOf(item);
       if (i < 0) { sv.videos = [item]; i = 0; }
       $('soundVideoModal').classList.add('open');
@@ -4021,6 +4046,7 @@
       $('soundVideoModal').classList.remove('open', 'sv-ui-hidden', 'sv-locked');
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       popLayer('sound');
+      if (state.soundReturn === 'filter') { state.soundReturn = null; showFilterAgain(); }
     };
 
     $('svLoop').onclick = () => {
@@ -5662,6 +5688,7 @@
       if (docState.pdf && docState.pdf.io) docState.pdf.io.disconnect();
       docState.item = null; docState.model = null; docState.editing = false; docState.pdf = null;
       popLayer('doc');
+      if (state.docReturn === 'filter') { state.docReturn = null; showFilterAgain(); }
     };
     $('docEditBtn').onclick = () => {
       if (docState.editing) syncDocEditor();
