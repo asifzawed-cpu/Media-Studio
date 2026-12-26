@@ -2414,7 +2414,7 @@
         hideStage();
         if (state.stageReturn === 'filter') {
           // Back swipe from a picture opened in the filter view: back to the main Folders tray
-          state.stageReturn = null;
+          state.stageReturn = null; state.filterReturn = null;
           dropLayer('filter'); closeFilterView(true);
           showFolderGrid();
         }
@@ -2422,7 +2422,11 @@
       }
       else if (name === 'filter') {
         if (state.typeFolder) { state.typeFolder = null; showFilterAgain(); pushLayer('filter'); }
-        else closeFilterView(true);
+        else {
+          const back = state.filterReturn; state.filterReturn = null;
+          closeFilterView(true);
+          if (back === 'folders') showFolderGrid();   // hardware Back from All view → Folders list, not the stage
+        }
       }
       else if (name === 'games') closeGames();
       else if (name === 'doc') $('docClose').click();
@@ -3539,12 +3543,14 @@
     }
     $('filterBackBtn').onclick = () => {
       if (state.typeFolder) { state.typeFolder = null; if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type); return; }
+      const back = state.filterReturn; state.filterReturn = null;
       closeFilterView();
+      if (back === 'folders') showFolderGrid();
     };
     // ☰ leaves the picture and the filter view behind, then opens the menu; Back closes the menu first
     $('filterMenuBtn').onclick = () => {
       dropLayer('stage'); dropLayer('filter');
-      state.stageReturn = null;
+      state.stageReturn = null; state.filterReturn = null;
       hideStage();
       closeFilterView(true);
       $('menuBtn').click();
@@ -3577,6 +3583,7 @@
 
     // Read every folder's files in turn (one native browse at a time), then show the matching type
     function openFilterAll(type) {
+      if ($('filterView').hidden) state.filterReturn = null;
       if (type === 'all') state.allOpen = new Set();   // every fresh All view starts with folders closed
       filterViewShape();
       $('filterView').hidden = false;
@@ -3636,7 +3643,9 @@
     // "All folders" row in the Folders list: every file from every folder
     function openAllFoldersView() {
       state.filterScope = 'all';
+      hideStage(); state.stageReturn = null;
       openFilterAll('all');
+      state.filterReturn = 'folders';   // Back / ← from this view returns to the Folders list
     }
 
     // Any type: first every folder and subfolder that holds it; tap one to see its files of that type
