@@ -730,14 +730,40 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         </div>
         <div class="card">
           <h3>Gemini AI Key (Free Tier)</h3>
-          <label class="field">Google AI Studio API Key
-            <input id="cfgApiKey" type="password" placeholder="AIza..." />
-          </label>
-          <label class="field">Model
-            <input id="cfgModel" type="text" value="gemini-3.5-flash-lite" />
-          </label>
+          <p class="hint">Paste your key in the box under “AI Model &amp; Feedback” below, then tap Use this model.</p>
           <button class="btn-ghost" id="btnGeminiGuide" type="button">🔑 How to get a Gemini key</button>
-          <button class="btn-primary" id="btnSaveApi">Save AI Settings</button>
+        </div>
+        <div class="card">
+          <h3>AI Model &amp; Feedback</h3>
+          <label class="field">Provider
+            <select id="cfgProvider">
+              <option value="gemini">Google Gemini (free key)</option>
+              <option value="github">GitHub Models (your GitHub token)</option>
+              <option value="custom">Other OpenAI-compatible (your URL and key)</option>
+            </select>
+          </label>
+          <label class="field">API key or token for this provider
+            <input id="cfgApiKey" type="password" placeholder="Paste your key or token" />
+          </label>
+          <label class="field">Model (pick a suggestion or type your own)
+            <input id="cfgModel" type="text" list="cfgModelList" placeholder="Choose or type a model" />
+            <datalist id="cfgModelList"></datalist>
+          </label>
+          <label class="field" id="cfgUrlWrap" hidden>Endpoint URL (OpenAI-compatible, ends in /chat/completions)
+            <input id="cfgBaseUrl" type="text" placeholder="https://your-provider.example/v1/chat/completions" />
+          </label>
+          <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
+          <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
+          <label class="field">Feedback on ASRA's answers
+            <textarea id="fbText" rows="3" placeholder="What should ASRA do better?"></textarea>
+          </label>
+          <div class="chips-row">
+            <button class="chip" id="btnFbGood" type="button">👍 Helpful</button>
+            <button class="chip" id="btnFbBad" type="button">👎 Not right</button>
+          </div>
+          <p class="hint" id="fbCount">Saved on this phone: 0</p>
+          <button class="btn-ghost" id="btnFbSend" type="button">Send feedback to GitHub issues</button>
+          <p class="hint">Sends your text as a public issue on the project. Do not include keys, tokens or personal details. Uses your own GitHub token, pasted in the Gemini card's key box when GitHub is selected.</p>
         </div>
 
         <div class="card">
@@ -1325,7 +1351,24 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     }
 
     // Gemini API caller
+    // Free and pluggable AI providers. Each person uses their own key or token; nothing is bundled in the app.
+    const LLM_PROVIDERS = {
+      gemini: { models: ["gemini-3.5-flash-lite", "gemini-2.5-flash"] },
+      github: { models: ["openai/gpt-4o-mini", "openai/gpt-4.1-mini", "meta/Llama-3.3-70B-Instruct"], url: "https://models.github.ai/inference/chat/completions" },
+      custom: { models: [] },
+    };
+    const FB_KEY = "asra.feedback";
+    function fbLoad() { try { const v = JSON.parse(localStorage.getItem(FB_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; } }
+    function fbSave(list) { try { localStorage.setItem(FB_KEY, JSON.stringify(list.slice(-100))); } catch (_) {} }
+    function fbNotes() {
+      // What the person said was wrong, most recent first: fed back into the assistant's instructions
+      return fbLoad().filter((f) => f.kind === "bad" || f.kind === "note").slice(-5).map((f) => f.text).join(" | ");
+    }
+    function providerKey(p) { return p === "gemini" ? (cfg.apiKey || "") : ((cfg.keys && cfg.keys[p]) || ""); }
+
     async function callGemini(prompt, hist) {
+      const p = cfg.provider || "gemini";
+      if (p !== "gemini") return callOpenAIStyle(p, prompt, hist);
       if (!cfg.apiKey) {
         return {
           ok: true,
@@ -1344,7 +1387,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           body: JSON.stringify({
             system_instruction: {
               parts: [{
-                text: APP_CONTEXT + "You are ASRA, a warm, calm, intelligent human-like assistant on the user's Android phone. Keep replies concise (1-3 sentences), natural, and easy to read aloud with no markdown symbols. Never say you opened, searched, moved, read or changed anything unless a tool result in this chat confirms it; if you cannot do it here, say so and suggest the exact command to type (for example, open folder Camera).",
+                text: APP_CONTEXT + (fbNotes() ? "Things the user said to improve: " + fbNotes() + ". " : "") + "You are ASRA, a warm, calm, intelligent human-like assistant on the user's Android phone. Keep replies concise (1-3 sentences), natural, and easy to read aloud with no markdown symbols. Never say you opened, searched, moved, read or changed anything unless a tool result in this chat confirms it; if you cannot do it here, say so and suggest the exact command to type (for example, open folder Camera).",
               }],
             },
             contents,
@@ -1359,6 +1402,87 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         return { ok: false, error: e.message || "Network error" };
       }
     }
+
+    async function callOpenAIStyle(p, prompt, hist) {
+      const key = providerKey(p);
+      if (!key) return { ok: false, error: "Add your token for this provider" };
+      const url = p === "github" ? LLM_PROVIDERS.github.url : (cfg.baseUrl || "");
+      if (!url) return { ok: false, error: "Add the endpoint URL" };
+      const model = cfg.model || (LLM_PROVIDERS[p].models[0] || "");
+      const messages = [{ role: "system", content: APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text." + (fbNotes() ? " Things the user said to improve: " + fbNotes() + "." : "") }];
+      hist.slice(-6).forEach((h) => messages.push({ role: h.role === "model" ? "assistant" : "user", content: h.text }));
+      messages.push({ role: "user", content: prompt });
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+          body: JSON.stringify({ model, messages, max_tokens: 280, temperature: 0.65 }),
+        });
+        if (!res.ok) return { ok: false, error: "HTTP " + res.status };
+        const data = await res.json();
+        const text = (data.choices?.[0]?.message?.content || "").trim();
+        return text ? { ok: true, text, model } : { ok: false, error: "Empty answer" };
+      } catch (e) {
+        return { ok: false, error: e.message || "Network error" };
+      }
+    }
+
+    // Feedback: kept on this phone; optionally sent as a GitHub issue when the person taps the button
+    function renderFbCount() { const el = document.getElementById("fbCount"); if (el) el.textContent = "Saved on this phone: " + fbLoad().length; }
+    function addFb(kind) {
+      const text = document.getElementById("fbText").value.trim();
+      if (!text && kind !== "good") { addMsg("jarvis", "Write what should change first, then tap the button."); return; }
+      const list = fbLoad(); list.push({ t: Date.now(), kind, text: text || "helpful" });
+      fbSave(list); document.getElementById("fbText").value = ""; renderFbCount();
+      addMsg("jarvis", kind === "good" ? "Thank you. I will keep doing this." : "Noted. I will use this to improve.");
+    }
+    async function sendFbIssue() {
+      const list = fbLoad().slice(-20);
+      if (!list.length) { addMsg("jarvis", "No feedback to send yet."); return; }
+      const token = (cfg.keys && cfg.keys.github) || "";
+      if (!token) { addMsg("jarvis", "Add your GitHub token under GitHub Models first. It stays on this phone."); return; }
+      const body = list.map((f) => "- [" + f.kind + "] " + f.text).join("\n");
+      try {
+        const res = await fetch("https://api.github.com/repos/asifzawed-cpu/Media-Studio/issues", {
+          method: "POST",
+          headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: JSON.stringify({ title: "ASRA feedback from a user", body: "Feedback from the app (no personal data):\n\n" + body }),
+        });
+        addMsg("jarvis", res.ok ? "Feedback sent as a GitHub issue. Thank you." : "Could not send (HTTP " + res.status + "). Check your token.");
+      } catch (e) { addMsg("jarvis", "Could not send. Check the connection."); }
+    }
+    document.getElementById("btnFbGood").addEventListener("click", () => addFb("good"));
+    document.getElementById("btnFbBad").addEventListener("click", () => addFb("bad"));
+    document.getElementById("btnFbSend").addEventListener("click", sendFbIssue);
+
+    // Provider dropdown: suggestions change with the provider; the key box holds that provider's key
+    function fillProvider() {
+      const p = cfg.provider || "gemini";
+      document.getElementById("cfgProvider").value = p;
+      document.getElementById("cfgModel").value = cfg.model || LLM_PROVIDERS[p].models[0] || "";
+      document.getElementById("cfgModelList").innerHTML = LLM_PROVIDERS[p].models.map((m) => `<option value="${m}">`).join("");
+      document.getElementById("cfgUrlWrap").hidden = p !== "custom";
+      document.getElementById("cfgBaseUrl").value = (cfg.baseUrl) || "";
+      document.getElementById("cfgApiKey").value = providerKey(p);
+      document.getElementById("cfgModel").value = cfg.model || LLM_PROVIDERS[p].models[0] || "";
+      renderFbCount();
+    }
+    document.getElementById("cfgProvider").addEventListener("change", (e) => {
+      cfg.provider = e.target.value; fillProvider();
+    });
+    document.getElementById("btnSaveProvider").addEventListener("click", () => {
+      const p = document.getElementById("cfgProvider").value;
+      cfg.provider = p;
+      cfg.model = document.getElementById("cfgModel").value.trim() || (LLM_PROVIDERS[p].models[0] || "");
+      cfg.baseUrl = document.getElementById("cfgBaseUrl").value.trim();
+      const key = document.getElementById("cfgApiKey").value.trim();
+      cfg.keys = cfg.keys || {};
+      if (p === "gemini") cfg.apiKey = key; else cfg.keys[p] = key;
+      saveCfg();
+      document.getElementById("cfgModel").value = cfg.model;
+      addMsg("jarvis", "Using " + p + " with model " + cfg.model + ".");
+    });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillProvider); else fillProvider();
 
     const jarvisGraph = window.JarvisLangGraph.buildJarvisGraph({
       callGemini,
@@ -2007,12 +2131,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("cfgListenMode").value = cfg.listenMode === "long" ? "long" : "short";
     }
 
-    document.getElementById("btnSaveApi").addEventListener("click", () => {
-      cfg.apiKey = document.getElementById("cfgApiKey").value.trim();
-      cfg.model = document.getElementById("cfgModel").value.trim() || "gemini-3.5-flash-lite";
-      saveCfg();
-      addMsg("jarvis", "AI settings saved.");
-    });
 
     document.getElementById("cfgVoicePreset").addEventListener("change", (e) => {
       cfg.preset = e.target.value;
