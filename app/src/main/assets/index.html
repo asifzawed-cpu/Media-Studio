@@ -2431,7 +2431,13 @@
     });
     // Native Android back calls this: true = a layer was closed, false = let the app exit
     window.aetheriaBack = function () {
+      // Overlays that are not on the layer stack close first, top-most first
+      const shown = id => { const el = document.getElementById(id); return !!el && !el.hidden; };
+      if (shown('jarvisOverlay')) { document.getElementById('jarvisOverlay').hidden = true; return true; }
+      if (shown('guideOverlay')) { document.getElementById('guideOverlay').hidden = true; return true; }
+      if (shown('howPop')) { document.getElementById('howPop').hidden = true; return true; }
       if (!layers.length) {
+        if ($('folderGridOverlay').classList.contains('open')) { $('folderGridOverlay').classList.remove('open'); return true; }
         // A picture is on stage with no layer open (the stage was shown without the folder tray):
         // back goes to the folder the picture belongs to, once. The next back uses the double-back exit.
         if (stageIsShowing() && state.activeFolderId && stageList().length) {
