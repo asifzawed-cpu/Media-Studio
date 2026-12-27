@@ -1818,6 +1818,7 @@
       <button id="filterInfoBtn" class="fh-btn fh-info" type="button" aria-label="Instructions" title="Instructions">i</button>
       </div>
       <div class="fh-bar">
+        <button id="filterTimelineBtn" class="fh-btn fh-tl" type="button" aria-label="Timeline" title="Timeline" hidden>🗓</button>
         <div class="fh-sort-wrap" id="filterFolderWrap" hidden>
           <button id="filterFolderBtn" class="fh-btn fh-folder" type="button" aria-label="Choose folder" title="Folder">🗂</button>
           <div id="filterFolderPanel" class="fh-sort-panel" hidden></div>
@@ -3634,6 +3635,24 @@
       });
     }
     $('filterSortBtn').onclick = e => { e.stopPropagation(); syncSortPanel(); $('filterSortPanel').hidden = !$('filterSortPanel').hidden; };
+    // Timeline button in the header: opens this type's timeline directly (same as a second tap on its chip); tap again for folders
+    function syncTimelineBtn() {
+      const b = $('filterTimelineBtn'); if (!b) return;
+      const ok = !!state.filterChip && state.filterChip !== 'all';
+      b.hidden = !ok;
+      b.classList.toggle('on', ok && !!state.timeline);
+      b.title = state.timeline ? 'Show folders' : 'Timeline';
+      b.setAttribute('aria-label', b.title);
+    }
+    $('filterTimelineBtn').onclick = e => {
+      e.stopPropagation();
+      const t = state.filterChip;
+      if (!t || t === 'all') return;
+      if (!state.filterAllList) { openFilterAll(t); return; }
+      state.timeline = !state.timeline; state.typeFolder = null; state.tlFocus = null;
+      renderFilterChips(t);
+      renderFilterGrid(state.filterAllList, t);
+    };
     $('filterFolderBtn').onclick = e => { e.stopPropagation(); $('filterSortPanel').hidden = true; $('filterFolderPanel').hidden = !$('filterFolderPanel').hidden; };
     // Header folder drop-down (timeline only): picks one folder for the whole timeline, or All folders
     function syncFolderPick() {
@@ -3815,6 +3834,7 @@
     }
 
     function renderFilterChips(current) {
+      syncTimelineBtn();
       const types = [['all', 'All'], ['video', 'Video'], ['image', 'Photos'], ['doc', 'Documents'], ['audio', 'Audio'], ['file', 'Other']];
       // Icon-only chips inside the header box; the name stays as the tooltip and screen-reader label
       const icons = { all: '⊞', video: '🎬', image: '🖼', doc: '📄', audio: '🎵', file: '📦' };
@@ -10161,11 +10181,16 @@
     .filter-view .filter-head .fh-top { display: flex; align-items: center; gap: 4px; }
     .filter-view .filter-head .fh-top .fg-title { flex: 1; min-width: 0; }
     .filter-view .filter-head .fh-top .fh-info { width: 26px !important; height: 26px !important; min-width: 26px !important; font-size: 12px !important; margin-left: 4px; }
-    .filter-view .filter-head .fh-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid rgba(231,193,90,.4); border-radius: 14px; background: rgba(231,193,90,.05); }
-    .filter-view .filter-head .fh-bar { flex-wrap: wrap; }
-    .filter-view .filter-head .fh-bar .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; width: 100%; }
+    .filter-view .filter-head .fh-bar { display: flex; align-items: center; gap: 4px; padding: 6px; border: 1px solid rgba(231,193,90,.4); border-radius: 14px; background: rgba(231,193,90,.05); }
+    /* One line: the type icons from the left; timeline, folder and sort icons on the right */
+    .filter-view .filter-head .fh-bar { flex-wrap: nowrap; }
+    .filter-view .filter-head .fh-bar .filter-chips { display: flex; flex-wrap: nowrap; gap: 2px; margin: 0; padding: 0; flex: 1 1 auto; min-width: 0; order: 0; }
     .filter-view .filter-head .fh-bar .filter-chips > * { margin: 0; }
-    .filter-view .filter-head .fh-bar .filter-chips button { width: 36px; height: 36px; min-width: 36px; padding: 0; border-radius: 12px; border: 1px solid rgba(231,193,90,.45); background: rgba(231,193,90,.08); font-size: 17px; line-height: 1; }
+    .filter-view .filter-head .fh-bar .filter-chips button { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 10px; border: 1px solid rgba(231,193,90,.45); background: rgba(231,193,90,.08); font-size: 15px; line-height: 1; }
+    .filter-view .filter-head .fh-bar .fh-btn { width: 30px !important; min-width: 30px !important; height: 30px !important; padding: 0 !important; font-size: 15px !important; border-radius: 10px !important; }
+    .filter-view .filter-head .fh-bar > #filterTimelineBtn { order: 1; }
+    .filter-view .filter-head .fh-bar > #filterFolderWrap { order: 2; }
+    .filter-view .filter-head .fh-bar > #filterSortWrap { order: 3; }
     .filter-view .filter-head .fh-bar .filter-chips button.active { border-color: #5ee7ff; background: rgba(94,231,255,.18); box-shadow: 0 0 10px rgba(94,231,255,.35); }
     .filter-view .filter-head .fh-bar .fh-folder { max-width: none; min-width: 36px; font-size: 1rem; padding: 0 9px; }
     .filter-view .filter-head .fh-folder.on { background: rgba(94,231,255,.18); border-color: #5ee7ff; color: #5ee7ff; }
