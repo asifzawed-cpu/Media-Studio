@@ -4044,6 +4044,7 @@
       const grid = $('filterGrid');
       grid.className = 'filter-grid tl-list' + (state.viewMode === 'details' ? ' as-list' : '');
       if (!state.tlOpen) state.tlOpen = new Set();
+      if (!state.tlSplit) state.tlSplit = new Map();
       const open = state.tlOpen;
       const ymd = it => {
         if (!it.dateMs) return ['?', '?', '?'];
@@ -4088,34 +4089,64 @@
         return b;
       };
       const fileRow = it => { const idx = shown.length; shown.push(it); grid.appendChild(fileTile(it, type, idx, false)); };
+      // A split bar under an opened row: All files, or divide by month / by day (each choice is remembered per row)
+      const splitBar = (key, modes) => {
+        const cur = state.tlSplit.get(key) || 'all';
+        const bar = document.createElement('div');
+        bar.className = 'tl-split';
+        bar.innerHTML = modes.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" data-split="${v}">${l}</button>`).join('');
+        bar.onclick = e => {
+          const bt = e.target.closest('[data-split]');
+          if (!bt) return;
+          state.tlSplit.set(key, bt.dataset.split);
+          keepScroll(() => renderFilterGrid(list, type));
+        };
+        grid.appendChild(bar);
+        return cur;
+      };
+      const sortDesc = arr => arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      // Day rows of one month (each day opens to its files)
+      const dayRows = (mk, dm, mLabel, y) => {
+        tlSortKeys(dm.keys()).forEach(dk => {
+          const arr = sortDesc(dm.get(dk));
+          const dKey = mk + '-' + dk;
+          const dOpen = open.has(dKey);
+          let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
+          if (dk !== '?') {
+            const wd = TL_DAYS[new Date(arr[0].dateMs).getDay()];
+            dLabel = 'Day ' + (+dk) + ' · ' + wd;
+            full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
+          }
+          grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
+          if (dOpen) arr.forEach(fileRow);
+        });
+      };
       tlSortKeys(tree.keys()).forEach(y => {
         const ym = tree.get(y);
-        const yArr = [...ym.values()].flatMap(dm => [...dm.values()].flat());
+        const yArr = sortDesc([...ym.values()].flatMap(dm => [...dm.values()].flat()));
         const yOpen = open.has(y);
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
+        const ySplit = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
+        if (ySplit === 'all') { yArr.forEach(fileRow); return; }
+        if (ySplit === 'day') {
+          tlSortKeys(ym.keys()).forEach(mk => {
+            const mm = mk.split('-')[1];
+            dayRows(mk, ym.get(mk), mm === '?' ? 'No date' : TL_MONTHS[+mm - 1], y);
+          });
+          return;
+        }
         tlSortKeys(ym.keys()).forEach(mk => {
           const dm = ym.get(mk);
-          const mArr = [...dm.values()].flat();
+          const mArr = sortDesc([...dm.values()].flat());
           const mm = mk.split('-')[1];
           const mLabel = mm === '?' ? 'No date' : TL_MONTHS[+mm - 1];
           const mOpen = open.has(mk);
           grid.appendChild(row(mk, 1, mLabel, y + ' · ' + mLabel, mm === '?' ? '—' : TL_MONTHS[+mm - 1].slice(0, 3).toUpperCase(), mArr, mOpen));
           if (!mOpen) return;
-          tlSortKeys(dm.keys()).forEach(dk => {
-            const arr = dm.get(dk);   // newest first inside the day
-            arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
-            const dKey = mk + '-' + dk;
-            const dOpen = open.has(dKey);
-            let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
-            if (dk !== '?') {
-              const wd = TL_DAYS[new Date(arr[0].dateMs).getDay()];
-              dLabel = 'Day ' + (+dk) + ' · ' + wd;
-              full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
-            }
-            grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
-            if (dOpen) arr.forEach(fileRow);
-          });
+          const mSplit = splitBar(mk, [['all', 'All files'], ['day', 'By day']]);
+          if (mSplit === 'day') dayRows(mk, dm, mLabel, y);
+          else mArr.forEach(fileRow);
         });
       });
       state.filterItems = shown;
@@ -9600,6 +9631,9 @@
     .tl-tick.on span { color: #5ee7ff; text-shadow: 0 0 8px rgba(94,231,255,.9); }
     @keyframes tlIn { from { opacity: 0; transform: translateY(-50%) translateX(16px) scale(.6); } to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); } }
     .tl-marker { position: absolute; right: -6px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 12px #5ee7ff, 0 0 30px rgba(94,231,255,.7); transition: top .55s cubic-bezier(.2,.8,.2,1); animation: tlPulse 1.6s ease-in-out infinite; }
+    .tl-split { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px 30px; }
+    .tl-split button { border: 1px solid rgba(94,231,255,.35); background: rgba(8,20,36,.6); color: #9cb3d1; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: .78rem; line-height: 1; }
+    .tl-split button.on { background: rgba(94,231,255,.18); color: #5ee7ff; border-color: #5ee7ff; box-shadow: 0 0 10px rgba(94,231,255,.4); }
     @keyframes tlPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
     @media (prefers-reduced-motion: reduce) { .tl-scan, .tl-marker, .tl-tick { animation: none; } }
 
