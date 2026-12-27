@@ -2020,15 +2020,38 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     // Push-to-talk Mic (Android Chrome safe — no getUserMedia mic lock!)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    // Set when the person taps the mic to turn it off: nothing restarts the mic (wake word included) until they turn it on again
+    let micUserStopped = false;
+    // Turns the mic fully off. Chrome's stop() can be ignored for a while, so abort() follows if the session is still open.
+    function stopMicNow() {
+      micUserStopped = true;
+      clearTimeout(wakeRestartTimer);
+      stopWakeLoop();
+      const micBtn = document.getElementById("btnMic");
+      micBtn.classList.remove("mic-on");
+      setAvatarMode("", "STANDBY · READY");
+      const r = recognition;
+      if (!r) return;
+      try { r.stop(); } catch (_) {}
+      setTimeout(() => {
+        if (recognition === r) {
+          try { r.abort(); } catch (_) {}
+          recognition = null;
+          micBtn.classList.remove("mic-on");
+          setAvatarMode("", "STANDBY · READY");
+        }
+      }, 600);
+    }
     document.getElementById("btnMic").addEventListener("click", () => {
       if (!SpeechRec) {
         addMsg("jarvis", "Voice recognition isn't available in this browser. Open this link in Google Chrome.");
         return;
       }
       if (recognition) {
-        try { recognition.stop(); } catch (_) {}
+        stopMicNow();
         return;
       }
+      micUserStopped = false;
       const micBtn = document.getElementById("btnMic");
       const inputEl = document.getElementById("userInput");
       let finalTranscript = "";
@@ -2096,6 +2119,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         const toSend = (finalTranscript || inputEl.value || "").trim();
         recognition = null;
         setAvatarMode("", "STANDBY · READY");
+        // Turned off by tapping the mic: keep the words in the box, do not run them or restart the mic
+        if (micUserStopped) {
+          if (toSend) { inputEl.value = toSend; }
+          inputEl.placeholder = "Ask ASRA anything...";
+          micCue();
+          return;
+        }
         if (heardAny && toSend) {
           if (cfg.autoAction === false) { inputEl.value = toSend; addMsg("jarvis", "Heard: " + toSend + ". Automatic action is off, so press send to run it."); }
           else handleSend(toSend);
@@ -2432,7 +2462,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     }
 
     function startWakeLoop() {
-      if (!cfg.wakeEnabled || !SpeechRec) return;
+      if (!cfg.wakeEnabled || !SpeechRec || micUserStopped) return;
       if (recognition || wakeRec) return;
       try {
         wakeRec = new SpeechRec();
@@ -2471,7 +2501,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         };
         wakeRec.onend = () => {
           wakeRec = null;
-          if (cfg.wakeEnabled && !recognition) {
+          if (cfg.wakeEnabled && !recognition && !micUserStopped) {
             wakeRestartTimer = setTimeout(startWakeLoop, 1500);
           }
         };
@@ -2486,6 +2516,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     if (wakeBtn) {
       wakeBtn.addEventListener("click", () => {
         cfg.wakeEnabled = !cfg.wakeEnabled;
+        micUserStopped = false;
         saveCfg();
         updateWakeUI();
         if (cfg.wakeEnabled) {
