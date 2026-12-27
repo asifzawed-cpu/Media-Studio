@@ -3811,12 +3811,16 @@
       if (!textLike || !it.url) return box;
       const key = it.path || it.url;
       if (docSnips.has(key)) { show(docSnips.get(key)); return box; }
+      // The first 1 KB is read on the phone (a page fetch cannot open a content:// file)
+      let sn = '';
       try {
-        fetch(it.url, { headers: { Range: 'bytes=0-1023' } }).then(r => r.text()).then(t => {
-          const sn = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
-          docSnips.set(key, sn); show(sn);
-        }).catch(() => docSnips.set(key, ''));
-      } catch (e) { docSnips.set(key, ''); }
+        const b = window.AndroidDirectStorage;
+        if (b && b.textSnippet) {
+          const t = b.textSnippet(it.path || '', it.url || it.contentUri || '') || '';
+          sn = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+        }
+      } catch (e) { sn = ''; }
+      docSnips.set(key, sn); show(sn);
       return box;
     }
     // ===== Thumbnails: small pictures made once per file, saved on the phone (IndexedDB), drawn only when on screen =====
@@ -3849,32 +3853,19 @@
         })).catch(() => false)
       };
     })();
-    // Draw one small picture of a photo or a video's first second. Anything that fails gives ''.
+    // One small picture per file: a photo, a video's first frame or a PDF's first page. Made natively on the phone
+    // (no page canvas, no page video decoder, so colour-safe and light). Anything that fails gives ''.
     function makeThumb(it, kind) {
       return new Promise(res => {
-        const size = 360;
-        const draw = (src, w, h) => {
-          const sc = Math.min(1, size / Math.max(1, w, h));
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
-          c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-          return c.toDataURL('image/jpeg', 0.72);
-        };
-        if (kind === 'image') {
-          const img = new Image();
-          const t = setTimeout(() => res(''), 15000);
-          img.onload = () => { clearTimeout(t); try { res(draw(img, img.naturalWidth, img.naturalHeight)); } catch (e) { res(''); } };
-          img.onerror = () => { clearTimeout(t); res(''); };
-          img.src = it.url;
-        } else {
-          // Video frame: grabbed natively, so no page video decoder is opened for previews (those piled up and crashed)
-          let d = '';
-          try {
-            const b = window.AndroidDirectStorage;
-            if (b && b.videoThumb) d = b.videoThumb(it.path || '', it.url || it.contentUri || '') || '';
-          } catch (e) { d = ''; }
-          res(d);
-        }
+        let d = '';
+        try {
+          const b = window.AndroidDirectStorage;
+          const p = it.path || '', u = it.url || it.contentUri || '';
+          if (b && kind === 'video' && b.videoThumb) d = b.videoThumb(p, u);
+          else if (b && kind === 'image' && b.imageThumb) d = b.imageThumb(p, u);
+          else if (b && kind === 'pdf' && b.pdfThumb) d = b.pdfThumb(p, u);
+        } catch (e) { d = ''; }
+        res(d || '');
       });
     }
     // A page video element is released (decoder given back) before it is dropped
@@ -3882,7 +3873,7 @@
     function freeVideosIn(el) { if (el) el.querySelectorAll('video').forEach(freeVideo); }
     // One picture at a time, so the phone never decodes many full photos at once
     function queueThumb(it, kind, cb) {
-      const key = 'v1:' + (it.path || it.url);
+      const key = 'v2:' + (it.path || it.url);
       if (thumbCache.has(key)) return cb(thumbCache.get(key));
       thumbQueue.push({ it, kind, key, cb });
       pumpThumbs();
@@ -3921,7 +3912,7 @@
       box.className = 'filter-thumbbox';
       const ic = document.createElement('div');
       ic.className = 'filter-ico';
-      ic.textContent = kind === 'video' ? '🎬' : '🖼';
+      ic.textContent = kind === 'video' ? '🎬' : kind === 'pdf' ? '📄' : '🖼';
       box.appendChild(ic);
       box._load = () => queueThumb(it, kind, url => {
         if (!url) return;
@@ -3933,7 +3924,11 @@
       return box;
     }
     function filterThumb(kind, it, live) {
-      if (kind === 'doc') return docSnippetEl(it);
+      if (kind === 'doc') {
+        // A PDF shows its first page; text files their first lines; other documents their name
+        if ((docExt(it) || '') === 'pdf') return thumbBox('pdf', it);
+        return docSnippetEl(it);
+      }
       if (kind === 'image' || (kind === 'video' && !live)) return thumbBox(kind, it);
       if (kind === 'image') {
         const img = document.createElement('img');
@@ -9944,6 +9939,9 @@
     .tl-marker { position: absolute; right: -6px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 12px #5ee7ff, 0 0 30px rgba(94,231,255,.7); transition: top .55s cubic-bezier(.2,.8,.2,1); animation: tlPulse 1.6s ease-in-out infinite; }
     .tl-prev { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; margin-right: 10px; background: #060e18; border: 1px solid rgba(94,231,255,.25); }
     .tl-prev .filter-media, .tl-hero .filter-media { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* Picture boxes in the strip and row previews fill the strip (they are square only in the grid) */
+    .tl-prev .filter-thumbbox, .tl-hero .filter-thumbbox { width: 100%; height: 100%; aspect-ratio: auto; }
+    .tl-prev .filter-thumbbox .filter-ico, .tl-hero .filter-thumbbox .filter-ico { height: 100%; }
     .tl-prev .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
     .tl-hero { position: relative; margin: 2px 0 12px 0; height: 96px; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
     .tl-hero-media { position: absolute; inset: 0; }

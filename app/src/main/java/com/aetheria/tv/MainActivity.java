@@ -3930,6 +3930,113 @@ public static class StorageBridge {
         }
     }
 
+    // Opens a file by its path (when it is still there) or by its media address
+    private java.io.InputStream openStream(String path, String uri) throws java.io.IOException {
+        if (path != null && !path.isEmpty() && new java.io.File(path).exists()) return new java.io.FileInputStream(path);
+        if (uri != null && !uri.isEmpty()) return activity.getContentResolver().openInputStream(Uri.parse(uri));
+        return null;
+    }
+
+    private static String toDataUrl(Bitmap b) {
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 72, bos);
+        return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
+    // A photo as a small JPEG data URL, decoded at reduced size and turned upright (no page canvas involved)
+    @JavascriptInterface
+    public String imageThumb(String path, String uri) {
+        Bitmap bmp = null, out = null;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (java.io.InputStream in = openStream(path, uri)) {
+                if (in == null) return "";
+                BitmapFactory.decodeStream(in, null, o);
+            }
+            if (o.outWidth <= 0 || o.outHeight <= 0) return "";
+            int s = 1;
+            while (o.outWidth / (s * 2) >= 360 && o.outHeight / (s * 2) >= 360) s *= 2;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = s;
+            o.inPreferredConfig = Bitmap.Config.RGB_565;
+            try (java.io.InputStream in = openStream(path, uri)) {
+                if (in == null) return "";
+                bmp = BitmapFactory.decodeStream(in, null, o);
+            }
+            if (bmp == null) return "";
+            int rot = 0;
+            try (java.io.InputStream in = openStream(path, uri)) {
+                int ori = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1);
+                rot = ori == 6 ? 90 : ori == 3 ? 180 : ori == 8 ? 270 : 0;
+            } catch (Throwable ignored) { }
+            Bitmap cur = bmp;
+            if (rot != 0) {
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.postRotate(rot);
+                cur = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (cur != bmp) bmp.recycle();
+                bmp = cur;
+            }
+            float sc = Math.min(1f, 360f / Math.max(1, Math.max(bmp.getWidth(), bmp.getHeight())));
+            out = sc < 1f
+                    ? Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * sc)), Math.max(1, Math.round(bmp.getHeight() * sc)), true)
+                    : bmp;
+            return toDataUrl(out);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            if (out != null && out != bmp) out.recycle();
+            if (bmp != null) bmp.recycle();
+        }
+    }
+
+    // First page of a PDF as a small picture
+    @JavascriptInterface
+    public String pdfThumb(String path, String uri) {
+        android.graphics.pdf.PdfRenderer pr = null;
+        android.graphics.pdf.PdfRenderer.Page page = null;
+        android.os.ParcelFileDescriptor pfd = null;
+        Bitmap bmp = null;
+        try {
+            if (path != null && !path.isEmpty() && new java.io.File(path).exists())
+                pfd = android.os.ParcelFileDescriptor.open(new java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            else if (uri != null && !uri.isEmpty())
+                pfd = activity.getContentResolver().openFileDescriptor(Uri.parse(uri), "r");
+            if (pfd == null) return "";
+            pr = new android.graphics.pdf.PdfRenderer(pfd);
+            if (pr.getPageCount() < 1) return "";
+            page = pr.openPage(0);
+            int w = 360;
+            int h = Math.min(540, Math.max(1, Math.round(360f * page.getHeight() / Math.max(1, page.getWidth()))));
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            bmp.eraseColor(android.graphics.Color.WHITE);
+            page.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            return toDataUrl(bmp);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            if (page != null) page.close();
+            if (pr != null) pr.close();
+            if (pfd != null) { try { pfd.close(); } catch (Throwable ignored) { } }
+            if (bmp != null) bmp.recycle();
+        }
+    }
+
+    // The first 1 KB of a text file (the page cuts it down to a short preview)
+    @JavascriptInterface
+    public String textSnippet(String path, String uri) {
+        byte[] buf = new byte[1024];
+        try (java.io.InputStream in = openStream(path, uri)) {
+            if (in == null) return "";
+            int n = 0, r;
+            while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+            return new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     @JavascriptInterface
     public String getCachedFoldersJson() {
         return foldersJson;
