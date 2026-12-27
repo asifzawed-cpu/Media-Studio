@@ -4510,33 +4510,6 @@
         });
         return out;
       };
-      const folderChips = arr => {
-        const wrap = document.createElement('div');
-        wrap.className = 'tl-folders';
-        const groups = new Map();
-        arr.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
-        const add = (label, key, n, on) => {
-          const b = document.createElement('button');
-          b.type = 'button'; b.className = 'tl-fchip' + (on ? ' on' : '');
-          b.dataset.folder = key; b.textContent = label + ' · ' + n;
-          wrap.appendChild(b);
-        };
-        add('All', '', arr.length, !state.tlFolder);
-        [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(k => add(k, k, groups.get(k).length, k === state.tlFolder));
-        wrap.onclick = e => {
-          const b = e.target.closest('[data-folder]');
-          if (!b) return;
-          e.stopPropagation();
-          const key = b.dataset.folder;
-          const strip = wrap.parentNode;
-          const h = strip.querySelector('.tl-hero');
-          wrap.querySelectorAll('.tl-fchip').forEach(x => x.classList.toggle('on', x === b));
-          h.dataset.folder = key;
-          const items = key ? groups.get(key) : arr;
-          setHeroItem(h, items[0]);
-        };
-        return wrap;
-      };
       const markerEl = m => {
         const d = document.createElement('div');
         d.className = 'tl-dayline tl-mk' + m.level;
@@ -4553,15 +4526,13 @@
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
         const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
-        // The folder row sticks under the header; the latest preview scrolls up and tucks under it.
-        // Tapping a folder shows that folder's first file.
+        // The latest preview is pinned at the top of the list while it scrolls (the folder is chosen in the header)
         const strip = document.createElement('div');
         strip.className = 'tl-strip';
-        strip.appendChild(folderChips(yArr));
-        grid.appendChild(strip);
         const heroEl = hero(yArr, y);
-        heroEl.dataset.folder = state.tlFolder || '';   // the header folder limits the preview too
-        grid.appendChild(heroEl);
+        heroEl.dataset.folder = state.tlFolder || '';
+        strip.appendChild(heroEl);
+        grid.appendChild(strip);
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
