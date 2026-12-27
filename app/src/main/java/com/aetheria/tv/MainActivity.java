@@ -197,6 +197,7 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new FaceModels(this), "AndroidFaceModels");
         voice = new VoiceBridge(this, webView);
         webView.addJavascriptInterface(voice, "AndroidVoice");
+        webView.addJavascriptInterface(new StreamService.Bridge(this), "AndroidStream");
         webView.loadUrl("file:///android_asset/index.html");
     }
 

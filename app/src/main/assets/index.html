@@ -1862,7 +1862,11 @@
 
   <!-- Main Stage -->
   <main id="stage">
-    <button id="stageBackBtn" type="button" aria-label="Back to folder" hidden>←</button>
+    <!-- One small header for the picture and video stage: ☰ and ← on the left, next to each other -->
+    <div id="stageHead" hidden>
+      <button id="stageMenuBtn" type="button" aria-label="Menu" title="Menu">☰</button>
+      <button id="stageBackBtn" type="button" aria-label="Back to folder" title="Back" hidden>←</button>
+    </div>
     <!-- Empty / Permission State -->
     <div id="storageEmptyState">
       <div style="font-size:2rem;">🗂️</div>
@@ -2206,6 +2210,10 @@
           <div class="adv-item-body" id="advBody-backup"></div>
         </div>
         <div class="adv-item">
+          <button class="adv-item-head" type="button" data-adv="stream">📡 Stream to TV <span>›</span></button>
+          <div class="adv-item-body"></div>
+        </div>
+        <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="a11y">♿ Accessibility pack <span>›</span></button>
           <div class="adv-item-body" id="advBody-a11y"></div>
         </div>
@@ -2510,8 +2518,14 @@
       history.back();
       return true;
     };
+    // The stage header (☰ and ←) shows with the picture or video stage, and hides with it
+    function setStageHead(on) {
+      const h = document.getElementById('stageHead'); if (h) h.hidden = !on;
+      const sb = document.getElementById('stageBackBtn'); if (sb) sb.hidden = !on;
+      document.body.classList.toggle('stage-head-on', !!on);
+    }
     function hideStage() {
-      const sb = document.getElementById('stageBackBtn'); if (sb) sb.hidden = true;
+      setStageHead(false);
       $('singleFrame').style.display = 'none';
       $('view3D').classList.remove('active');
       $('spatial3DStage').classList.remove('active');
@@ -3729,6 +3743,7 @@
       return v;
     }
     $('stageBackBtn').onclick = () => window.aetheriaBack();   // same as the Back swipe: picture → Folders tray
+    $('stageMenuBtn').onclick = () => $('menuBtn').click();     // the same menu as everywhere else
 
     // Show what is read so far at once, then keep adding folders as they arrive (no wait for every folder)
     function openFilterAll(type) {
@@ -7640,6 +7655,7 @@
     }, true);
 
     function renderStage() {
+      setStageHead(true);
       const list = stageList();
       const mode = $('csViewMode').dataset.value;
       const singleFrame = $('singleFrame');
@@ -8741,7 +8757,37 @@
       body.append(list, toggleAll, save, load);
     }
 
-    const ADV_RENDER = { cleanup: renderCleanup, search: renderPlainSearch, lock: renderVault, backup: renderBackup, a11y: renderA11y };
+    const ADV_RENDER = { cleanup: renderCleanup, search: renderPlainSearch, lock: renderVault, backup: renderBackup, a11y: renderA11y, stream: renderStream };
+    // Stream to TV: starts / stops the phone's storage server (a foreground service with a notification)
+    function renderStream(body) {
+      body.innerHTML = '';
+      const bridge = window.AndroidStream;
+      const note = el('div', null, 'Open the link on the TV. The phone and TV must be on the same Wi-Fi, or the TV on the phone\u2019s hotspot. Streaming keeps going with the screen off; stop it here or from the notification. Hidden folders, including the bin, are never shared.');
+      note.style.cssText = 'font-size:.85rem;color:#9cb3d1;margin-bottom:10px;line-height:1.4';
+      const line = el('div', null, 'Not streaming');
+      line.style.cssText = 'word-break:break-all;color:#5ee7ff;font-weight:600;margin-bottom:10px';
+      const btn = el('button', null, 'Start streaming'); btn.type = 'button';
+      const copy = el('button', null, 'Copy link'); copy.type = 'button'; copy.style.marginLeft = '8px';
+      body.append(note, line, btn, copy);
+      function read() { try { return JSON.parse(bridge.status()); } catch (e) { return { running: false, url: '', error: '' }; } }
+      function refresh() {
+        const st = read();
+        if (st.running) { line.textContent = st.url; btn.textContent = 'Stop streaming'; }
+        else { line.textContent = st.error || 'Not streaming'; btn.textContent = 'Start streaming'; }
+      }
+      btn.onclick = () => {
+        if (!bridge) { line.textContent = 'Only available in the Android app'; return; }
+        if (read().running) bridge.stop(); else bridge.start();
+        setTimeout(refresh, 600); setTimeout(refresh, 1600);
+      };
+      copy.onclick = () => {
+        const t = read().url;
+        if (t && navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
+        copy.textContent = 'Copied';
+        setTimeout(() => { copy.textContent = 'Copy link'; }, 1500);
+      };
+      refresh();
+    }
     window.onVaultUnlocked = (ok, msg) => { if (!ok && msg) showDelToast(msg); if (window.__vaultRender) window.__vaultRender(); };
     window.onVaultLocked = () => { if (window.__vaultRender) window.__vaultRender(); };
     function openAdvSheet(key, title) {
@@ -9778,6 +9824,7 @@
       'adv:search': 'Search in plain words: type what you want to find; results come from your files on this phone.',
       'adv:backup': 'Backup you control: tick what to back up, save it to a file you choose (such as Google Drive), and restore later. Nothing is sent to us. Bin and private locked files are not included.',
       'adv:a11y': 'Accessibility pack: read-aloud and screen-reader labels. Read aloud works in the document viewer; the rest is still being finished.',
+      'adv:stream': 'Stream to TV: shares this phone\u2019s storage on the same Wi-Fi or hotspot, so the TV browser can open and play it. Keeps going with the screen off; stop it here or from the notification.',
     };
     // "i" opens a glass pop-up (scrollable) with the instructions for that menu
     function openHow(key, title) {
@@ -10040,7 +10087,12 @@
     .filter-view .filter-grid.as-list .filter-ico, .filter-view .filter-grid.as-list .filter-media { height: 48px !important; }
     .filter-meta { font-size: .72rem; color: #9cb3d1; padding: 0 8px 8px; }
     .filter-view .filter-grid { align-content: start; grid-auto-rows: max-content; }
-    #stageBackBtn { position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); left: 58px; z-index: 60; min-width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--accent); background: rgba(6, 14, 28, .75); color: var(--accent); font-size: 1.1rem; }
+    /* Stage header: ☰ and ← side by side, top left; the global ☰ is hidden while the stage shows */
+    #stageHead { position: fixed; top: max(10px, env(safe-area-inset-top, 0px)); left: 10px; z-index: 60; display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(6, 14, 28, .8); border: 1px solid rgba(231,193,90,.5); }
+    #stageHead[hidden] { display: none; }
+    #stageHead button { min-width: 40px; height: 40px; padding: 0; border-radius: 10px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 1.1rem; }
+    #stageBackBtn { position: static; }
+    body.stage-head-on #menuBtn { display: none !important; }
     #stageBackBtn[hidden] { display: none; }
     .filter-view.tray-shape-hexagon .filter-tile { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
     .filter-view.tray-shape-star .filter-tile { border-radius: 0; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
