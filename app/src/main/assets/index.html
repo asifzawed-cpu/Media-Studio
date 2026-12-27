@@ -4630,11 +4630,21 @@
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
       if (allItems.length > items.length) {
-        const more = document.createElement('button');
-        more.type = 'button'; more.className = 'tl-more';
-        more.textContent = 'Show ' + Math.min(TL_PAGE, allItems.length - items.length) + ' more · ' + items.length + ' of ' + allItems.length + ' shown';
-        more.onclick = () => { state.tlLimit = items.length + TL_PAGE; renderFilterGrid(list, type); };
-        grid.appendChild(more);
+        // The rest loads in the background, 50 at a time, with a pause between pages so the app stays responsive
+        const st = document.createElement('div');
+        st.className = 'tl-more';
+        st.textContent = 'Loading in background · ' + items.length + ' of ' + allItems.length + ' shown';
+        grid.appendChild(st);
+        const gen = state.tlGen = (state.tlGen || 0) + 1;
+        const scroller = () => { let sc = grid; while (sc && sc !== document.body && sc.scrollHeight <= sc.clientHeight + 2) sc = sc.parentElement; return sc && sc !== document.body ? sc : null; };
+        setTimeout(() => {
+          if (state.tlGen !== gen || $('filterView').hidden || !state.timeline) return;   // a newer view or tap cancels this page
+          const sc = scroller(), top = sc ? sc.scrollTop : 0;
+          state.tlLimit = items.length + TL_PAGE;
+          renderFilterGrid(list, type);
+          const sc2 = scroller();
+          if (sc2) sc2.scrollTop = top;
+        }, 900);
       }
       state.filterItems = shown;
       placeRail();
