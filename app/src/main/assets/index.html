@@ -4628,6 +4628,14 @@
         openVideoWithSound(it);
         return;
       }
+      // Videos from the timeline (and any list) play first in the native Media3 player; the grid returns when it closes
+      if (it && it.type === 'video' && hasNativePlayer()) {
+        state.items = list;   // the playlist is this list's videos, so next / previous work
+        closeFilterView(true);
+        showFilterAgain();
+        playExternal(it);
+        return;
+      }
       state.items = list;
       state.index = idx;
       closeFilterView(true);
