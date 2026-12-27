@@ -3809,19 +3809,32 @@
         const d = document.createElement('div'); d.className = 'dp-snip'; d.textContent = sn; box.appendChild(d);
       };
       if (!textLike || !it.url) return box;
+      show(docSnipText(it));
+      return box;
+    }
+    // The first lines of a text document (read on the phone; a page fetch cannot open a content:// file).
+    // Markup, style blocks and entities are cleaned so the preview reads as text.
+    function docSnipText(it) {
+      const ext = (docExt(it) || '').toLowerCase();
+      if (!['txt', 'md', 'csv', 'json', 'html', 'htm', 'xml', 'log'].includes(ext) || !it.url) return '';
       const key = it.path || it.url;
-      if (docSnips.has(key)) { show(docSnips.get(key)); return box; }
-      // The first 1 KB is read on the phone (a page fetch cannot open a content:// file)
+      if (docSnips.has(key)) return docSnips.get(key);
       let sn = '';
       try {
         const b = window.AndroidDirectStorage;
         if (b && b.textSnippet) {
           const t = b.textSnippet(it.path || '', it.url || it.contentUri || '') || '';
-          sn = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+          sn = t
+            .replace(/<(style|script)[\s\S]*?(<\/\1>|$)/gi, ' ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/[^{}<>]*\{[^{}]*\}/g, ' ')
+            .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+            .replace(/\s+/g, ' ').trim().slice(0, 200);
         }
       } catch (e) { sn = ''; }
-      docSnips.set(key, sn); show(sn);
-      return box;
+      docSnips.set(key, sn);
+      return sn;
     }
     // ===== Thumbnails: small pictures made once per file, saved on the phone (IndexedDB), drawn only when on screen =====
     const thumbCache = new Map();          // key -> data URL ('' when a file has no picture)
@@ -3993,10 +4006,22 @@
     function fileTile(it, kind, idx, live) {
       const tile = document.createElement('button');
       tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name; tile.dataset.idx = String(idx);
-      tile.appendChild(filterThumb(kind, it, live));
+      // In a list (details) row a document shows a small icon, and its first lines go under the name
+      const listRow = $('filterGrid').classList.contains('as-list') && kind === 'doc' && (docExt(it) || '') !== 'pdf';
+      if (listRow) {
+        const ic = document.createElement('div'); ic.className = 'filter-ico'; ic.textContent = '📄';
+        tile.appendChild(ic);
+      } else {
+        tile.appendChild(filterThumb(kind, it, live));
+      }
       const when = it.dateMs ? new Date(it.dateMs).toLocaleDateString() + (state.timeline ? ' · ' + new Date(it.dateMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') : '';
       const sub = [state.timeline ? '' : it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), when].filter(Boolean).join(' · ');
-      tile.appendChild(filterTxt(it.name, sub, 'filter-sub'));
+      const txt = filterTxt(it.name, sub, 'filter-sub');
+      if (listRow) {
+        const sn = docSnipText(it);
+        if (sn) { const d = document.createElement('div'); d.className = 'filter-snip'; d.textContent = sn; txt.appendChild(d); }
+      }
+      tile.appendChild(txt);
       tile.onclick = () => { if (tile.dataset.held === '1') { tile.dataset.held = ''; return; } if (state.filterSelectActive) { toggleFilterSelect(idx); return; } if (state.pop) { showPop(it, idx); return; } openFilterItem(idx); };
       attachFilterHold(tile, idx);
       if (state.filterSelectActive && state.selectedIndices && state.selectedIndices.has(idx)) tile.classList.add('sel');
@@ -4208,6 +4233,41 @@
       }
     }
     // The year preview swipes: it shows the first file at the top of the list (of that year) as you scroll
+    // One press on the latest preview: a grip press resizes at once; any other press resizes after a hold (0.3 s)
+    function beginHeroGesture(h, e, immediate) {
+      const y0 = e.clientY, startH = h.offsetHeight;
+      let resizing = !!immediate, moved = false;
+      const setResizing = on => { resizing = on; h.classList.toggle('resizing', on); };
+      if (resizing) setResizing(true);
+      const holdT = resizing ? 0 : setTimeout(() => {
+        if (moved) return;
+        setResizing(true);
+        if (navigator.vibrate) navigator.vibrate(12);
+      }, 300);
+      const move = ev => {
+        if (!resizing) { if (Math.abs(ev.clientY - y0) > 10) { moved = true; clearTimeout(holdT); } return; }
+        const hMax = Math.round(window.innerHeight * 0.6);
+        const hh = Math.max(64, Math.min(hMax, startH + (ev.clientY - y0)));
+        h.style.height = hh + 'px';
+        state.heroPx = hh;
+      };
+      const block = ev => { if (resizing) ev.preventDefault(); };   // the grid does not scroll while resizing
+      const up = ev => {
+        clearTimeout(holdT);
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+        document.removeEventListener('touchmove', block);
+        const wasResizing = resizing;
+        setResizing(false);
+        if (wasResizing) return;
+        if (ev.clientY - y0 > 60 && h._item) showPop(h._item, state.filterItems.indexOf(h._item));
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+      document.addEventListener('touchmove', block, { passive: false });
+    }
     // Show one file in the strip (sliding in from the right)
     function setHeroItem(h, pick) {
       if (!pick) return;
@@ -4327,42 +4387,17 @@
         };
         h.append(media, cap, size);
         if (state.heroPx) h.style.height = state.heroPx + 'px';   // keeps the height the person chose
-        // Hold, then drag up or down: resizes the preview (the page does not scroll meanwhile)
-        // Quick swipe down: pops it out as a big preview of this file
-        // The release can happen lower down, over other tiles, so it is listened for on the page
+        // Resize: drag the grip at the top edge (at once), or hold anywhere on the preview, then drag up or down.
+        // Quick swipe down on the preview: pops it out as a big preview of this file.
+        // A long press must not open the phone's menu or select text, or it would cancel the drag.
+        h.addEventListener('contextmenu', e => e.preventDefault());
+        const grip = document.createElement('div');
+        grip.className = 'tl-hero-grip';
+        grip.innerHTML = '<span></span>';
+        h.appendChild(grip);
         h.addEventListener('pointerdown', e => {
           if (e.target.closest && e.target.closest('.tl-hero-size')) return;
-          const y0 = e.clientY, startH = h.offsetHeight;
-          let resizing = false, moved = false;
-          const holdT = setTimeout(() => {
-            if (moved) return;
-            resizing = true; h.classList.add('resizing');
-            if (navigator.vibrate) navigator.vibrate(12);
-          }, 350);
-          const move = ev => {
-            if (!resizing) { if (Math.abs(ev.clientY - y0) > 10) { moved = true; clearTimeout(holdT); } return; }
-            const hMax = Math.round(window.innerHeight * 0.6);
-            const hh = Math.max(64, Math.min(hMax, startH + (ev.clientY - y0)));
-            h.style.height = hh + 'px';
-            state.heroPx = hh;
-          };
-          const block = ev => { if (resizing) ev.preventDefault(); };   // stop the grid scrolling while resizing
-          const up = ev => {
-            clearTimeout(holdT);
-            document.removeEventListener('pointermove', move);
-            document.removeEventListener('pointerup', up);
-            document.removeEventListener('pointercancel', up);
-            document.removeEventListener('touchmove', block);
-            h.classList.remove('resizing');
-            const wasResizing = resizing;
-            resizing = false;
-            if (wasResizing) return;
-            if (ev.clientY - y0 > 60 && h._item) showPop(h._item, state.filterItems.indexOf(h._item));
-          };
-          document.addEventListener('pointermove', move);
-          document.addEventListener('pointerup', up);
-          document.addEventListener('pointercancel', up);
-          document.addEventListener('touchmove', block, { passive: false });
+          beginHeroGesture(h, e, !!e.target.closest('.tl-hero-grip'));
         });
         return h;
       };
@@ -4473,12 +4508,13 @@
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
         const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
-        // Sticky strip: folder row + the preview. Tapping a folder shows that folder's first file.
+        // The folder row sticks under the header; the latest preview scrolls up and tucks under it.
+        // Tapping a folder shows that folder's first file.
         const strip = document.createElement('div');
         strip.className = 'tl-strip';
         strip.appendChild(folderChips(yArr));
-        strip.appendChild(hero(yArr, y));
         grid.appendChild(strip);
+        grid.appendChild(hero(yArr, y));
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
@@ -9974,6 +10010,19 @@
     .tl-prev .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
     .tl-hero { position: relative; margin: 2px 0 12px 0; height: 96px; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; user-select: none; -webkit-user-select: none; }
     .tl-hero.resizing { border-color: #5ee7ff; box-shadow: 0 0 0 2px rgba(94,231,255,.55), 0 0 28px rgba(94,231,255,.7); }
+    .tl-hero, .tl-hero * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    /* Grip at the top edge: drag it to make the latest preview taller or shorter */
+    .tl-hero-grip { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 3; width: 96px; height: 22px; display: flex; align-items: center; justify-content: center; touch-action: none; cursor: ns-resize; }
+    .tl-hero-grip span { display: block; width: 46px; height: 5px; border-radius: 3px; background: rgba(94,231,255,.75); box-shadow: 0 0 8px rgba(94,231,255,.6); }
+    .tl-hero.resizing .tl-hero-grip span { background: #fff; box-shadow: 0 0 14px #5ee7ff; }
+    /* Keep the year rows and the document lists inside the screen width */
+    .filter-grid.tl-list { overflow-x: hidden; }
+    .filter-grid.tl-list > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+    .filter-grid.tl-list .tl-head { min-width: 0; }
+    .filter-grid.tl-list .tl-head .filter-head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filter-docprev .dp-snip, .filter-snip { overflow-wrap: anywhere; word-break: break-word; }
+    .filter-snip { margin-top: 3px; font: .62rem/1.3 ui-monospace, monospace; color: #9cb3d1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .filter-view .filter-grid.as-list .filter-txt { overflow: hidden; }
     .tl-hero-media { position: absolute; inset: 0; }
     .tl-hero-media.swipe-in { animation: tlSwipe .35s cubic-bezier(.2,.8,.2,1); }
     @keyframes tlSwipe { from { transform: translateX(46px); opacity: 0; } to { transform: none; opacity: 1; } }
