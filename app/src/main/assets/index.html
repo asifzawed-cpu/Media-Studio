@@ -4030,7 +4030,7 @@
       const ticks = $('tlTicks');
       ticks.innerHTML = '';
       const gr = g.getBoundingClientRect();
-      const rows = [...g.querySelectorAll('.tl-head')].filter(h => h.dataset.level !== '2');
+      const rows = [...g.querySelectorAll('.tl-head, .tl-dayline[data-level="1"]')];
       rows.forEach((h, i) => {
         const frac = (h.getBoundingClientRect().top - gr.top + g.scrollTop) / Math.max(1, g.scrollHeight);
         const lvl = h.dataset.level;
@@ -4058,7 +4058,7 @@
       $('tlMarker').style.top = (g.scrollTop / total * 100) + '%';
       const top = g.getBoundingClientRect().top;
       let cur = null;
-      g.querySelectorAll('.tl-head').forEach(h => { if (h.getBoundingClientRect().top <= top + 70) cur = h; });
+      g.querySelectorAll('.tl-head, .tl-dayline').forEach(h => { if (h.getBoundingClientRect().top <= top + 70) cur = h; });
       const key = cur ? cur.dataset.tl : '';
       $('tlHud').textContent = cur ? cur.dataset.label : 'NEWEST';
       $('tlTicks').querySelectorAll('.tl-tick').forEach(t => {
@@ -4158,37 +4158,42 @@
       };
       const sortDesc = arr => sortFilterList(arr, false);
       const dayTitle = it => { if (!it.dateMs) return 'No date'; const x = new Date(it.dateMs); return TL_DAYS[x.getDay()] + ' ' + x.getDate() + ' ' + TL_MONTHS[x.getMonth()] + ' ' + x.getFullYear(); };
-      // Files of a list, with a day line above each day when sorted by date (rows show no folder name)
-      const filesWithDays = arr => {
-        if ((state.filterSort || 'date') !== 'date') { arr.forEach(fileRow); return; }
-        let cur = null;
+      // Entries of one year, in one flat list: a level marker (month or day) above its files, no folder rows.
+      // "All" is the plain list. Sorting by name or size is a plain list too, since markers follow the date.
+      const yearEntries = (arr, mode) => {
+        const out = [];
+        const pushFile = it => { const idx = shown.length; shown.push(it); out.push({ it, idx }); };
+        const byDate = (state.filterSort || 'date') === 'date';
+        if (!byDate || mode === 'all') { arr.forEach(pushFile); return out; }
+        const level = mode === 'month' ? 1 : 2;
+        const groups = new Map();
         arr.forEach(it => {
-          const k = ymd(it).join('-');
-          if (k !== cur) {
-            cur = k;
-            const ln = document.createElement('div');
-            ln.className = 'tl-dayline';
-            ln.innerHTML = '<span>' + dayTitle(it) + '</span>';
-            grid.appendChild(ln);
-          }
-          fileRow(it);
+          const k = ymd(it);
+          const key = level === 1 ? k[0] + '-' + k[1] : k.join('-');
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(it);
         });
+        groups.forEach((items, key) => {
+          const first = items[0];
+          let label = 'No date', short = '—';
+          if (first.dateMs) {
+            const d = new Date(first.dateMs);
+            label = level === 1 ? TL_MONTHS[d.getMonth()] + ' ' + d.getFullYear() : dayTitle(first);
+            short = TL_MONTHS[d.getMonth()].slice(0, 3).toUpperCase();
+          }
+          out.push({ m: { level, key, label, short, count: items.length } });
+          items.forEach(pushFile);
+        });
+        return out;
       };
-      // Day rows of one month; in "By day" they sit directly under the year, so they name the month too
-      const dayRows = (mk, dm, mLabel, y, showMonth) => {
-        tlSortKeys(dm.keys()).forEach(dk => {
-          const arr = sortDesc(dm.get(dk));
-          const dKey = mk + '-' + dk;
-          const dOpen = open.has(dKey);
-          let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
-          if (dk !== '?') {
-            const wd = TL_DAYS[new Date(Math.max(...arr.map(x => x.dateMs || 0))).getDay()];
-            dLabel = (showMonth ? mLabel.slice(0, 3) + ' ' : '') + 'Day ' + (+dk) + ' · ' + wd;
-            full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
-          }
-          grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
-          if (dOpen) arr.forEach(fileRow);
-        });
+      const markerEl = m => {
+        const d = document.createElement('div');
+        d.className = 'tl-dayline tl-mk' + m.level;
+        d.dataset.tl = m.key; d.dataset.level = String(m.level); d.dataset.label = m.label; d.dataset.short = m.short;
+        const sp = document.createElement('span');
+        sp.textContent = m.label + ' · ' + m.count + (m.count === 1 ? ' file' : ' files');
+        d.appendChild(sp);
+        return d;
       };
       tlSortKeys(tree.keys()).forEach(y => {
         const ym = tree.get(y);
@@ -4198,24 +4203,8 @@
         if (!yOpen) return;
         const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
         grid.appendChild(hero(yArr));   // one live preview per opened year
-        if (mode === 'all') { filesWithDays(yArr); return; }
-        if (mode === 'day') {
-          tlSortKeys(ym.keys()).forEach(mk => {
-            const mm = mk.split('-')[1];
-            dayRows(mk, ym.get(mk), mm === '?' ? 'No date' : TL_MONTHS[+mm - 1], y, true);
-          });
-          return;
-        }
-        // By month: month rows directly under the year; an open month lists its files
-        tlSortKeys(ym.keys()).forEach(mk => {
-          const dm = ym.get(mk);
-          const mArr = sortDesc([...dm.values()].flat());
-          const mm = mk.split('-')[1];
-          const mLabel = mm === '?' ? 'No date' : TL_MONTHS[+mm - 1];
-          const mOpen = open.has(mk);
-          grid.appendChild(row(mk, 1, mLabel, y + ' · ' + mLabel, mm === '?' ? '—' : TL_MONTHS[+mm - 1].slice(0, 3).toUpperCase(), mArr, mOpen));
-          if (mOpen) filesWithDays(mArr);
-        });
+        // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
+        appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
       state.filterItems = shown;
       placeRail();
@@ -9708,6 +9697,7 @@
     .tl-hero .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
     .tl-hero-cap { position: absolute; left: 8px; right: 8px; bottom: 6px; font: 600 .68rem/1.2 ui-monospace, monospace; color: #5ee7ff; text-shadow: 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tl-dayline { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px 4px; font: 700 .72rem/1 ui-monospace, monospace; letter-spacing: .08em; color: #5ee7ff; text-shadow: 0 0 6px rgba(94,231,255,.7); }
+    .tl-dayline.tl-mk1 { font-size: .8rem; color: #cdf6ff; }
     .tl-dayline::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #5ee7ff, transparent); }
     .filter-grid.tl-list > .tl-dayline, .filter-grid.tl-list > .tl-split, .filter-grid.tl-list > .tl-hero { grid-column: 1 / -1; }
     .filter-docprev { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0a1424; padding: 6px; box-sizing: border-box; }
