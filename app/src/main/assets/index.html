@@ -1498,7 +1498,7 @@
     /* v37: folder squares page: adapts to device width, carries the menu and info icons */
     #folderGridOverlay { display: none; position: fixed; inset: 0; z-index: 70; background: #050811; overflow-y: auto; padding: 12px 12px 24px; color: #eef6ff; box-sizing: border-box; }
     #folderGridOverlay.open { display: block; }
-    #drawer, #drawerBackdrop { z-index: 80 !important; }
+    #drawer, #drawerBackdrop { z-index: 340 !important; }   /* above the filter view (330), so ☰ opens over the timeline */
     .fg-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
     .fg-top strong { flex: 1; min-width: 0; color: var(--accent); font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fg-top button { width: 42px; height: 42px; min-width: 42px; border-radius: 12px; border: 1px solid rgba(var(--accent-rgb),0.45); background: #0b1324; color: #eef6ff; font-size: 1.05rem; padding: 0; }
@@ -1811,13 +1811,15 @@
 
   <section id="filterView" class="filter-view tray-shape-square" hidden>
     <div class="filter-head">
+      <div class="fh-top">
       <button id="filterBackBtn" class="fh-btn" type="button" aria-label="Back">←</button>
       <button id="filterMenuBtn" class="fh-btn" type="button" aria-label="Menu" title="Menu">☰</button>
       <strong id="filterTitle" class="fg-title">Filter</strong>
-      <div class="fh-view">
-        <button id="filterInfoBtn" class="fh-btn fh-info" type="button" aria-label="Instructions" title="Instructions">i</button>
+      <button id="filterInfoBtn" class="fh-btn fh-info" type="button" aria-label="Instructions" title="Instructions">i</button>
+      </div>
+      <div class="fh-bar">
         <div class="fh-sort-wrap" id="filterFolderWrap" hidden>
-          <button id="filterFolderBtn" class="fh-btn fh-folder" type="button" aria-label="Choose folder" title="Folder">All ▾</button>
+          <button id="filterFolderBtn" class="fh-btn fh-folder" type="button" aria-label="Choose folder" title="Folder">🗂</button>
           <div id="filterFolderPanel" class="fh-sort-panel" hidden></div>
         </div>
         <div class="fh-sort-wrap" id="filterSortWrap">
@@ -3580,6 +3582,11 @@
     }
     $('filterBackBtn').onclick = () => {
       if (state.pop) { closePop(); return; }
+      if (state.timeline && state.tlFocus) {   // inside a double-tapped year / month / day: Back returns to the whole timeline
+        state.tlFocus = null;
+        if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
+        return;
+      }
       if (state.timeline) {   // timeline: Back returns to the folders
         state.timeline = false; renderFilterChips(state.filterChip);
         if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
@@ -3590,14 +3597,9 @@
       closeFilterView();
       if (back === 'folders') showFolderGrid();
     };
-    // ☰ leaves the picture and the filter view behind, then opens the menu; Back closes the menu first
-    $('filterMenuBtn').onclick = () => {
-      dropLayer('stage'); dropLayer('filter');
-      state.stageReturn = null; state.filterReturn = null;
-      hideStage();
-      closeFilterView(true);
-      $('menuBtn').click();
-    };
+    // ☰ opens the menu over the timeline or filter view, which stay as they are (open chips, scroll, focus);
+    // closing the menu returns to the same view. Back closes the menu first.
+    $('filterMenuBtn').onclick = () => { $('menuBtn').click(); };
     // Grid / Details and sort, shared by every filter view
     function refreshFilterGrid() { if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type); }
     function syncFilterTools() {
@@ -3638,7 +3640,10 @@
       const show = !!state.timeline && !!state.filterChip && state.filterChip !== 'all';
       $('filterFolderWrap').hidden = !show;
       if (!show) { $('filterFolderPanel').hidden = true; return; }
-      $('filterFolderBtn').textContent = (state.tlFolder || 'All folders') + ' ▾';
+      const bt = $('filterFolderBtn');
+      bt.textContent = '🗂';
+      bt.classList.toggle('on', !!state.tlFolder);   // lit when one folder is chosen
+      bt.title = state.tlFolder || 'All folders';
     }
     function buildFolderPick(list, type) {
       const panel = $('filterFolderPanel');
@@ -3716,7 +3721,7 @@
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       state.filterAllList = null;
       state.typeFolder = null;
-      state.tlFolder = '';
+      state.tlFolder = ''; state.tlFocus = null;
       state.timeline = false;
       state.filterChip = type;
       renderFilterChips(type);
@@ -3819,12 +3824,12 @@
       if (!b) return;
       const t = b.dataset.chip;
       if (t !== 'all' && state.filterChip === t && state.filterAllList) {
-        state.timeline = !state.timeline; state.typeFolder = null;
+        state.timeline = !state.timeline; state.typeFolder = null; state.tlFocus = null;
         renderFilterChips(t);
         renderFilterGrid(state.filterAllList, t);
         return;
       }
-      state.filterChip = t; state.timeline = false;
+      state.filterChip = t; state.timeline = false; state.tlFocus = null;
       state.typeFolder = null;
       if (state.filterAllList) {
         renderFilterChips(t);
@@ -4387,12 +4392,23 @@
       };
       // The folder chosen in the header drop-down (if it is still in this list) limits the timeline
       if (state.tlFolder && !list.some(it => it.type === type && (it.folderName || 'Storage') === state.tlFolder)) state.tlFolder = '';
-      const items = list.filter(it => it.type === type && (!state.tlFolder || (it.folderName || 'Storage') === state.tlFolder)).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      // A double-tapped year (state.tlFocus) shows only its own files
+      const items = list.filter(it => it.type === type && (!state.tlFolder || (it.folderName || 'Storage') === state.tlFolder) && (!state.tlFocus || ymd(it)[0] === state.tlFocus)).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
       $('filterTitle').textContent = FILTER_LABEL[type] + ' · Timeline';
       buildFolderPick(list, type);
       syncFolderPick();
       grid.innerHTML = '';
       state.filterItems = [];
+      if (state.tlFocus) {
+        open.add(state.tlFocus);
+        const fb = document.createElement('div');
+        fb.className = 'tl-focus';
+        const fl = document.createElement('span'); fl.textContent = '⤢ ' + state.tlFocus + ' · ' + items.length + (items.length === 1 ? ' file' : ' files');
+        const fbk = document.createElement('button'); fbk.type = 'button'; fbk.textContent = '⤴ Whole timeline';
+        fbk.onclick = () => { state.tlFocus = null; renderFilterGrid(list, type); };
+        fb.append(fl, fbk);
+        grid.appendChild(fb);
+      }
       if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found.</div>`; return; }
       // year -> 'YYYY-MM' -> 'DD' -> files, newest first at every level
       const tree = new Map();
@@ -4470,8 +4486,21 @@
         nm.textContent = (level === 0 ? '🗓 ' : level === 1 ? '📅 ' : '• ') + label;
         const inf = document.createElement('span'); inf.className = 'filter-head-info'; inf.textContent = sumOf(arr);
         const cr = document.createElement('span'); cr.className = 'filter-caret'; cr.textContent = isOpen ? '▴' : '▾';
-        b.append(previewOf(arr), nm, inf, cr);
+        // Visible hint: double-tap the year to enter it on its own
+        const en = document.createElement('span'); en.className = 'tl-enter'; en.textContent = '⤢ 2×';
+        en.title = 'Double-tap to open this year on its own';
+        b.append(previewOf(arr), nm, inf, en, cr);
         b.onclick = () => {
+          const now = Date.now(), lt = state.tlLastTap;
+          // Second tap on the same year within 400 ms: enter it (the first tap already opened it, so it is not toggled again)
+          if (level === 0 && lt && lt.key === key && now - lt.t < 400) {
+            state.tlLastTap = null;
+            open.add(key);
+            state.tlFocus = key;
+            renderFilterGrid(list, type);
+            return;
+          }
+          state.tlLastTap = { key, t: now };
           if (open.has(key)) open.delete(key); else open.add(key);
           keepScroll(() => renderFilterGrid(list, type));
         };
@@ -10125,6 +10154,18 @@
     #filterFolderPanel button { display: flex; justify-content: space-between; gap: 10px; text-align: left; }
     #filterFolderPanel button.on { color: #5ee7ff; }
     .filter-view .filter-head { position: relative; z-index: 40; }
+    /* Header in two rows: title with back, menu and a small info icon on top; sort and folder icons in a rounded box below */
+    .filter-view .filter-head { flex-direction: column; align-items: stretch; gap: 8px; }
+    .filter-view .filter-head .fh-top { display: flex; align-items: center; gap: 4px; }
+    .filter-view .filter-head .fh-top .fg-title { flex: 1; min-width: 0; }
+    .filter-view .filter-head .fh-top .fh-info { width: 26px !important; height: 26px !important; min-width: 26px !important; font-size: 12px !important; margin-left: 4px; }
+    .filter-view .filter-head .fh-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid rgba(231,193,90,.4); border-radius: 14px; background: rgba(231,193,90,.05); }
+    .filter-view .filter-head .fh-bar .fh-folder { max-width: none; min-width: 36px; font-size: 1rem; padding: 0 9px; }
+    .filter-view .filter-head .fh-folder.on { background: rgba(94,231,255,.18); border-color: #5ee7ff; color: #5ee7ff; }
+    /* Visible hint on each timeline year: double-tap enters it */
+    .tl-enter { margin-left: auto; flex: 0 0 auto; font: 700 .66rem/1 ui-monospace, monospace; padding: 4px 6px; border-radius: 999px; border: 1px solid rgba(94,231,255,.5); color: #5ee7ff; letter-spacing: .02em; }
+    .filter-grid .tl-focus { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(94,231,255,.4); background: rgba(94,231,255,.08); color: #5ee7ff; font-size: .8rem; font-weight: 700; }
+    .filter-grid .tl-focus button { border: 1px solid #5ee7ff; background: rgba(8,20,36,.6); color: #5ee7ff; border-radius: 999px; padding: 6px 10px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
     .fh-view-row { display: flex; gap: 6px; padding: 2px 2px 6px; border-bottom: 1px solid rgba(var(--accent-rgb), .25); margin-bottom: 4px; }
     .fh-view-row button { flex: 1; padding: 8px 6px; border: 1px solid rgba(var(--accent-rgb), .35); border-radius: 10px; background: transparent; color: #e6f2ff; font-size: .9rem; }
     .fh-view-row button.on { background: rgba(var(--accent-rgb), .25); color: #fff; font-weight: 700; }
