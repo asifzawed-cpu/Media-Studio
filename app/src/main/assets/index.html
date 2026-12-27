@@ -4511,7 +4511,10 @@
         // Visible hint: double-tap the year to enter it on its own
         const en = document.createElement('span'); en.className = 'tl-enter'; en.textContent = '⤢ 2×';
         en.title = 'Double-tap to open this year on its own';
-        b.append(previewOf(arr), nm, inf, en, cr);
+        // Name on the first line; the file count and size sit under it
+        const tx = document.createElement('div'); tx.className = 'tl-rowtxt';
+        tx.append(nm, inf);
+        b.append(previewOf(arr), tx, en, cr);
         b.onclick = () => {
           const now = Date.now(), lt = state.tlLastTap;
           // Second tap on the same year within 400 ms: enter it (the first tap already opened it, so it is not toggled again)
@@ -10194,6 +10197,9 @@
     .filter-view .filter-head .fh-bar .filter-chips button.active { border-color: #5ee7ff; background: rgba(94,231,255,.18); box-shadow: 0 0 10px rgba(94,231,255,.35); }
     .filter-view .filter-head .fh-bar .fh-folder { max-width: none; min-width: 36px; font-size: 1rem; padding: 0 9px; }
     .filter-view .filter-head .fh-folder.on { background: rgba(94,231,255,.18); border-color: #5ee7ff; color: #5ee7ff; }
+    /* Year row: name on the first line, file count and size under it */
+    .filter-view .tl-rowtxt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .filter-view .tl-rowtxt .filter-head-info { white-space: normal; }
     /* Visible hint on each timeline year: double-tap enters it */
     .tl-enter { margin-left: auto; flex: 0 0 auto; font: 700 .66rem/1 ui-monospace, monospace; padding: 4px 6px; border-radius: 999px; border: 1px solid rgba(94,231,255,.5); color: #5ee7ff; letter-spacing: .02em; }
     .filter-grid .tl-focus { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(94,231,255,.4); background: rgba(94,231,255,.08); color: #5ee7ff; font-size: .8rem; font-weight: 700; }
