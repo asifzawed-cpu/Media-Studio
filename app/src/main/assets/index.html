@@ -4118,7 +4118,9 @@
       }
       tile.appendChild(txt);
       tile.onclick = () => { if (tile.dataset.held === '1') { tile.dataset.held = ''; return; } if (state.filterSelectActive) { toggleFilterSelect(idx); return; } if (state.pop) { showPop(it, idx); return; } openFilterItem(idx); };
-      attachFilterHold(tile, idx);
+      // Zip, html and other files: press and hold 2 s for a menu (open, select, delete); pictures and videos keep the quick hold
+      if (kind === 'doc' || kind === 'file') attachHold(tile, 2000, () => openFileHoldMenu(tile, it, idx));
+      else attachFilterHold(tile, idx);
       if (state.filterSelectActive && state.selectedIndices && state.selectedIndices.has(idx)) tile.classList.add('sel');
       return tile;
     }
@@ -9711,6 +9713,9 @@
     // Press and hold a folder (2 seconds): a menu with Delete folder, like the file actions menu
     function attachHold(el, ms, onHold) {
       let t = 0, sx = 0, sy = 0;
+      // A long press on the phone opens its context menu and cancels the press unless it is stopped here
+      el.classList.add('hold-safe');
+      el.addEventListener('contextmenu', e => e.preventDefault());
       const cancel = () => { clearTimeout(t); t = 0; };
       el.addEventListener('pointerdown', e => {
         sx = e.clientX; sy = e.clientY; cancel(); el.dataset.held = '';
@@ -9728,6 +9733,50 @@
       const p = ((arr || []).find(x => x.path) || {}).path || '';
       const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
       if (dir) attachHold(el, 2000, () => openFolderHoldMenu(el, { id: dir, name }, false));
+    }
+    // Press and hold a file (zip, html, document, other): open, select, or delete (to the bin, after a confirm)
+    function openFileHoldMenu(anchor, it, idx) {
+      let m = document.getElementById('folderHoldMenu');
+      if (!m) {
+        m = document.createElement('div');
+        m.id = 'folderHoldMenu';
+        m.className = 'folder-hold-menu';
+        m.hidden = true;
+        document.body.appendChild(m);
+      }
+      m.innerHTML = '';
+      const title = document.createElement('div');
+      title.className = 'fhm-title';
+      title.textContent = (it.type === 'file' ? '📦 ' : '📄 ') + (it.name || 'File');
+      m.appendChild(title);
+      const add = (label, cls, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'del-dd-opt' + (cls ? ' ' + cls : '');
+        b.textContent = label;
+        b.onclick = () => { m.hidden = true; fn(); };
+        m.appendChild(b);
+      };
+      add('👁 Open', '', () => { if (it.type === 'file') openOther(it); else openFilterItem(idx); });
+      add('☑ Select', '', () => startFilterSelect(idx));
+      add('🗑 Delete file', 'danger', () => deleteOneFile(it));
+      add('Cancel', '', () => {});
+      const r = anchor.getBoundingClientRect();
+      m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 240)) + 'px';
+      m.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 160)) + 'px';
+      m.hidden = false;
+    }
+    async function deleteOneFile(it) {
+      const ok = await askDeleteConfirm(['📄 ' + (it.name || 'File')], null);
+      if (!ok) return;
+      const done = moveToBin([it])[0];
+      if (!done) { showDelToast('Not deleted: allow All files access'); return; }
+      const without = arr => (Array.isArray(arr) ? arr.filter(x => x !== it) : arr);
+      if (state.filterAllList) state.filterAllList = without(state.filterAllList);
+      if (state.filterLast && state.filterLast.list) state.filterLast.list = without(state.filterLast.list);
+      if (state.items) state.items = without(state.items);
+      showDelToast('Moved to the bin');
+      refreshFilterGrid();
     }
     function openFolderHoldMenu(anchor, folder, fromTray) {
       let m = document.getElementById('folderHoldMenu');
@@ -10103,6 +10152,8 @@
     #stageBackBtn { position: static; }
     body.stage-head-on #menuBtn { display: none !important; }
     #stageBackBtn[hidden] { display: none; }
+    /* Press-and-hold targets: the phone must not select text or open its own menu on a long press */
+    .hold-safe, .hold-safe * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     .filter-view.tray-shape-hexagon .filter-tile { border-radius: 0; clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%); }
     .filter-view.tray-shape-star .filter-tile { border-radius: 0; clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
     .filter-view.tray-shape-square .filter-tile { border-radius: 12px; }
