@@ -3572,9 +3572,8 @@
       if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
     }
     $('filterBackBtn').onclick = () => {
-      if (state.timeline) {   // timeline: Back goes up one level, then to the folders
-        if (state.tlPath && state.tlPath.length) state.tlPath = state.tlPath.slice(0, -1);
-        else { state.timeline = false; renderFilterChips(state.filterChip); }
+      if (state.timeline) {   // timeline: Back returns to the folders
+        state.timeline = false; renderFilterChips(state.filterChip);
         if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
         return;
       }
@@ -3674,7 +3673,7 @@
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       state.filterAllList = null;
       state.typeFolder = null;
-      state.timeline = false; state.tlPath = [];
+      state.timeline = false;
       state.filterChip = type;
       renderFilterChips(type);
       hideFilterProgress();
@@ -3765,12 +3764,12 @@
       if (!b) return;
       const t = b.dataset.chip;
       if (t !== 'all' && state.filterChip === t && state.filterAllList) {
-        state.timeline = !state.timeline; state.tlPath = []; state.typeFolder = null;
+        state.timeline = !state.timeline; state.typeFolder = null;
         renderFilterChips(t);
         renderFilterGrid(state.filterAllList, t);
         return;
       }
-      state.filterChip = t; state.timeline = false; state.tlPath = [];
+      state.filterChip = t; state.timeline = false;
       state.typeFolder = null;
       if (state.filterAllList) {
         renderFilterChips(t);
@@ -3859,7 +3858,8 @@
       const tile = document.createElement('button');
       tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name;
       tile.appendChild(filterThumb(kind, it, live));
-      const sub = [it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), it.dateMs ? new Date(it.dateMs).toLocaleDateString() : ''].filter(Boolean).join(' · ');
+      const when = it.dateMs ? new Date(it.dateMs).toLocaleDateString() + (state.timeline ? ' · ' + new Date(it.dateMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') : '';
+      const sub = [it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), when].filter(Boolean).join(' · ');
       tile.appendChild(filterTxt(it.name, sub, 'filter-sub'));
       tile.onclick = () => { if (tile.dataset.held === '1') { tile.dataset.held = ''; return; } if (state.filterSelectActive) { toggleFilterSelect(idx); return; } openFilterItem(idx); };
       attachFilterHold(tile, idx);
@@ -3925,6 +3925,7 @@
       const isAll = type === 'all';
       const all = sortFilterList(list.filter(it => (isAll || it.type === type) && (isAll || !state.typeFolder || it.folderName === state.typeFolder)), isAll);
       state.filterLast = { list, type };
+      if (!(state.timeline && !isAll)) setRail(false);
       syncFilterTools();
       filterViewShape();
       const grid = $('filterGrid');
@@ -3969,43 +3970,156 @@
       if (!io) while (sentinel.isConnected && n < items.length) addChunk();
     }
 
-    // Timeline (second tap on a type chip): that type's files by year, then month, then day
+    // Timeline (second tap on a type chip): a list of years; each row opens to its months, then its days; an open day lists its files.
+    // A rail on the right shows where we are: future at the top, past at the bottom.
     const TL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const TL_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    function tlSortKeys(keys) {
+      return [...keys].sort((a, b) => a.startsWith('?') ? 1 : b.startsWith('?') ? -1 : b.localeCompare(a));
+    }
+    function ensureRail() {
+      let r = $('tlRail');
+      if (r) return r;
+      r = document.createElement('div');
+      r.id = 'tlRail'; r.className = 'tl-rail'; r.hidden = true;
+      r.innerHTML = '<div class="tl-hud" id="tlHud"></div>' +
+        '<div class="tl-track" id="tlTrack"><span class="tl-end t">FUTURE</span><div class="tl-scan"></div>' +
+        '<div class="tl-ticks" id="tlTicks"></div><div class="tl-marker" id="tlMarker"></div><span class="tl-end b">PAST</span></div>';
+      $('filterView').appendChild(r);
+      // Tap the rail at a height to jump there
+      r.querySelector('#tlTrack').addEventListener('click', e => {
+        const t = e.currentTarget.getBoundingClientRect();
+        const f = Math.min(1, Math.max(0, (e.clientY - t.top) / t.height));
+        const g = $('filterGrid');
+        g.scrollTop = f * g.scrollHeight;
+      });
+      $('filterGrid').addEventListener('scroll', updateRail, { passive: true });
+      return r;
+    }
+    function setRail(on) { const r = ensureRail(); r.hidden = !on; }
+    // Rail ticks: one per expanded-or-not year, and one per month of an open year. Positions follow the list height.
+    function placeRail() {
+      const g = $('filterGrid');
+      const ticks = $('tlTicks');
+      ticks.innerHTML = '';
+      const gr = g.getBoundingClientRect();
+      const rows = [...g.querySelectorAll('.tl-head')].filter(h => h.dataset.level !== '2');
+      rows.forEach((h, i) => {
+        const frac = (h.getBoundingClientRect().top - gr.top + g.scrollTop) / Math.max(1, g.scrollHeight);
+        const lvl = h.dataset.level;
+        const t = document.createElement('div');
+        t.className = 'tl-tick lvl' + lvl;
+        t.dataset.key = h.dataset.tl;
+        t.style.top = (frac * 100) + '%';
+        t.style.setProperty('--i', i);
+        t.innerHTML = '<span>' + (lvl === '0' ? h.dataset.tl : h.dataset.short || '') + '</span>';
+        t.onclick = e => { e.stopPropagation(); jumpTo(h); };
+        ticks.appendChild(t);
+      });
+      updateRail();
+    }
+    function jumpTo(h) {
+      const g = $('filterGrid');
+      const gr = g.getBoundingClientRect();
+      g.scrollTop += (h.getBoundingClientRect().top - gr.top) - 8;
+    }
+    // Where we are: the marker follows the scroll, the HUD names the row at the top, its tick lights up
+    function updateRail() {
+      const r = $('tlRail'); if (!r || r.hidden) return;
+      const g = $('filterGrid');
+      const total = Math.max(1, g.scrollHeight);
+      $('tlMarker').style.top = (g.scrollTop / total * 100) + '%';
+      const top = g.getBoundingClientRect().top;
+      let cur = null;
+      g.querySelectorAll('.tl-head').forEach(h => { if (h.getBoundingClientRect().top <= top + 70) cur = h; });
+      const key = cur ? cur.dataset.tl : '';
+      $('tlHud').textContent = cur ? cur.dataset.label : 'NEWEST';
+      $('tlTicks').querySelectorAll('.tl-tick').forEach(t => {
+        const k = t.dataset.key;
+        t.classList.toggle('on', !!key && (key === k || key.startsWith(k + '-')));
+      });
+    }
     function renderTimeline(list, type) {
+      setRail(true);
       const grid = $('filterGrid');
-      grid.className = 'filter-grid' + (state.viewMode === 'details' ? ' as-list' : '');
-      const path = state.tlPath || [];
+      grid.className = 'filter-grid tl-list' + (state.viewMode === 'details' ? ' as-list' : '');
+      if (!state.tlOpen) state.tlOpen = new Set();
+      const open = state.tlOpen;
       const ymd = it => {
         if (!it.dateMs) return ['?', '?', '?'];
         const x = new Date(it.dateMs);
         return [String(x.getFullYear()), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')];
       };
       const items = list.filter(it => it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
-      const inPath = items.filter(it => { const k = ymd(it); return path.every((p, i) => k[i] === p); });
-      const crumbs = path.map((p, i) => p === '?' ? 'No date' : i === 1 ? TL_MONTHS[+p - 1] : i === 2 ? 'Day ' + (+p) : p);
-      $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (crumbs.length ? crumbs.join(' · ') : 'Timeline');
+      $('filterTitle').textContent = FILTER_LABEL[type] + ' · Timeline';
       grid.innerHTML = '';
-      if (!inPath.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found.</div>`; state.filterItems = []; return; }
-      if (path.length === 3) {   // a day: its files, newest first
-        state.filterItems = inPath;
-        appendTilesChunked(grid, inPath, (it, idx) => fileTile(it, type, idx, false));
-        return;
-      }
-      const level = path.length;
-      const buckets = new Map();
-      inPath.forEach(it => { const k = ymd(it)[level]; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(it); });
       state.filterItems = [];
-      [...buckets.keys()].sort((a, b) => b.localeCompare(a)).forEach(k => {
-        const arr = buckets.get(k);
-        const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
-        const label = k === '?' ? 'No date' : level === 0 ? k : level === 1 ? TL_MONTHS[+k - 1] : 'Day ' + (+k);
-        const tile = document.createElement('button');
-        tile.type = 'button'; tile.className = 'filter-tile filter-folder-card';
-        const ic = document.createElement('div'); ic.className = 'filter-ico'; ic.textContent = level === 0 ? '🗓' : '📅';
-        tile.append(ic, filterTxt(label, arr.length + (arr.length === 1 ? ' file' : ' files') + (total ? ' · ' + fmtBytes(total) : ''), ''));
-        tile.onclick = () => { state.tlPath = [...path, k]; renderFilterGrid(state.filterLast.list, type); };
-        grid.appendChild(tile);
+      if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found.</div>`; return; }
+      // year -> 'YYYY-MM' -> 'DD' -> files, newest first at every level
+      const tree = new Map();
+      items.forEach(it => {
+        const k = ymd(it);
+        if (!tree.has(k[0])) tree.set(k[0], new Map());
+        const ym = tree.get(k[0]);
+        const mk = k[0] + '-' + k[1];
+        if (!ym.has(mk)) ym.set(mk, new Map());
+        const dm = ym.get(mk);
+        if (!dm.has(k[2])) dm.set(k[2], []);
+        dm.get(k[2]).push(it);
       });
+      const shown = [];
+      const sumOf = arr => { const b = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0); return arr.length + (arr.length === 1 ? ' file' : ' files') + (b ? ' · ' + fmtBytes(b) : ''); };
+      const row = (key, level, label, full, short, arr, isOpen) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'filter-folder-head tl-head' + (isOpen ? ' open' : '');
+        b.dataset.tl = key; b.dataset.label = full; b.dataset.level = String(level); b.dataset.short = short;
+        b.style.paddingLeft = (12 + level * 18) + 'px';
+        b.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        const nm = document.createElement('span'); nm.className = 'filter-head-name';
+        nm.textContent = (level === 0 ? '🗓 ' : level === 1 ? '📅 ' : '• ') + label;
+        const inf = document.createElement('span'); inf.className = 'filter-head-info'; inf.textContent = sumOf(arr);
+        const cr = document.createElement('span'); cr.className = 'filter-caret'; cr.textContent = isOpen ? '▴' : '▾';
+        b.append(nm, inf, cr);
+        b.onclick = () => {
+          if (open.has(key)) open.delete(key); else open.add(key);
+          keepScroll(() => renderFilterGrid(list, type));
+        };
+        return b;
+      };
+      const fileRow = it => { const idx = shown.length; shown.push(it); grid.appendChild(fileTile(it, type, idx, false)); };
+      tlSortKeys(tree.keys()).forEach(y => {
+        const ym = tree.get(y);
+        const yArr = [...ym.values()].flatMap(dm => [...dm.values()].flat());
+        const yOpen = open.has(y);
+        grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
+        if (!yOpen) return;
+        tlSortKeys(ym.keys()).forEach(mk => {
+          const dm = ym.get(mk);
+          const mArr = [...dm.values()].flat();
+          const mm = mk.split('-')[1];
+          const mLabel = mm === '?' ? 'No date' : TL_MONTHS[+mm - 1];
+          const mOpen = open.has(mk);
+          grid.appendChild(row(mk, 1, mLabel, y + ' · ' + mLabel, mm === '?' ? '—' : TL_MONTHS[+mm - 1].slice(0, 3).toUpperCase(), mArr, mOpen));
+          if (!mOpen) return;
+          tlSortKeys(dm.keys()).forEach(dk => {
+            const arr = dm.get(dk);   // newest first inside the day
+            arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+            const dKey = mk + '-' + dk;
+            const dOpen = open.has(dKey);
+            let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
+            if (dk !== '?') {
+              const wd = TL_DAYS[new Date(arr[0].dateMs).getDay()];
+              dLabel = 'Day ' + (+dk) + ' · ' + wd;
+              full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
+            }
+            grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
+            if (dOpen) arr.forEach(fileRow);
+          });
+        });
+      });
+      state.filterItems = shown;
+      placeRail();
     }
 
     // Tapping a file opens it in Stage view
@@ -9464,6 +9578,31 @@
     .fp-bar { height: 12px; border-radius: 999px; overflow: hidden; background: rgba(var(--accent-rgb), .15); border: 1px solid rgba(var(--accent-rgb), .35); }
     .fp-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #ffe9a6); border-radius: 999px; transition: width .25s ease; }
     .fp-text { margin-top: 10px; font-size: .85rem; color: #cdf6ff; }
+
+    /* Timeline: list of years/months/days, and the sci-fi rail on the right */
+    .filter-grid.tl-list { padding-right: 62px; }
+    .tl-rail { position: absolute; top: 96px; bottom: 24px; right: 8px; width: 48px; z-index: 5; }
+    .tl-rail[hidden] { display: none; }
+    .tl-hud { position: absolute; right: 50px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 700 .7rem/1 ui-monospace, Menlo, monospace; letter-spacing: .1em; color: #5ee7ff; text-shadow: 0 0 8px rgba(94,231,255,.9); background: rgba(6,18,32,.72); border: 1px solid rgba(94,231,255,.4); padding: 7px 10px; border-radius: 8px; box-shadow: 0 0 14px rgba(94,231,255,.25); }
+    .tl-track { position: absolute; top: 22px; bottom: 22px; right: 18px; width: 2px; background: linear-gradient(180deg, rgba(94,231,255,.5), rgba(94,231,255,.12) 50%, rgba(94,231,255,.5)); box-shadow: 0 0 6px rgba(94,231,255,.4); }
+    .tl-end { position: absolute; right: -8px; font: 700 .55rem/1 ui-monospace, monospace; letter-spacing: .2em; color: #7fb6c9; transform: translateX(50%); }
+    .tl-end.t { top: -16px; }
+    .tl-end.b { bottom: -16px; }
+    .tl-scan { position: absolute; left: -8px; right: -8px; height: 2px; background: linear-gradient(90deg, transparent, #5ee7ff, transparent); box-shadow: 0 0 12px #5ee7ff; animation: tlScan 3.2s linear infinite; }
+    @keyframes tlScan { from { top: 0; } to { top: 100%; } }
+    .tl-ticks { position: absolute; inset: 0; }
+    .tl-tick { position: absolute; right: 0; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; cursor: pointer; animation: tlIn .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+    .tl-tick::before { content: ''; display: block; width: 10px; height: 2px; background: #5ee7ff; opacity: .6; transition: width .3s, opacity .3s; }
+    .tl-tick.lvl1::before { width: 6px; opacity: .35; }
+    .tl-tick span { font: 700 .62rem/1 ui-monospace, monospace; letter-spacing: .08em; color: #9cb3d1; margin-right: 4px; white-space: nowrap; transition: color .3s, text-shadow .3s; }
+    .tl-tick.lvl1 span { font-size: .55rem; color: #6f8ea6; }
+    .tl-tick.on::before { width: 18px; opacity: 1; box-shadow: 0 0 10px #5ee7ff; }
+    .tl-tick.on span { color: #5ee7ff; text-shadow: 0 0 8px rgba(94,231,255,.9); }
+    @keyframes tlIn { from { opacity: 0; transform: translateY(-50%) translateX(16px) scale(.6); } to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); } }
+    .tl-marker { position: absolute; right: -6px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 12px #5ee7ff, 0 0 30px rgba(94,231,255,.7); transition: top .55s cubic-bezier(.2,.8,.2,1); animation: tlPulse 1.6s ease-in-out infinite; }
+    @keyframes tlPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+    @media (prefers-reduced-motion: reduce) { .tl-scan, .tl-marker, .tl-tick { animation: none; } }
+
     .filter-view .filter-tile.sel { border-color: #00ff88 !important; box-shadow: 0 0 14px rgba(0,255,136,.55); }
     .aip-card { width: min(92vw, 420px); padding: 18px 20px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), rgba(12,20,40,.92); border: 1px solid rgba(231,193,90,.6); box-shadow: 0 0 0 1px rgba(231,193,90,.25), 0 16px 40px rgba(0,0,0,.6); color: #eef6ff; }
     .aip-title { color: #f6e7b4; font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
