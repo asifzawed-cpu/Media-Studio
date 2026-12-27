@@ -4139,6 +4139,7 @@
         card.title = name;
         card.appendChild(filterThumb(type, arr[0], ci < 4));   // latest file of the folder is the preview; videos loop for the first 4 only
         card.appendChild(filterTxt('📁 ' + name, arr.length + ' ' + (arr.length === 1 ? noun[0] : noun[1]) + (total ? ' · ' + fmtBytes(total) : ''), ''));
+        holdFolderRow(card, name, arr);
         card.onclick = () => { state.typeFolder = name; renderFilterGrid(state.filterLast.list, type); };
         grid.appendChild(card);
       });
@@ -4161,6 +4162,7 @@
         const info = document.createElement('span'); info.className = 'filter-head-info'; info.textContent = arr.length + (arr.length === 1 ? ' file' : ' files') + (total ? ' · ' + fmtBytes(total) : '');
         const caret = document.createElement('span'); caret.className = 'filter-caret'; caret.textContent = open ? '▴' : '▾';
         head.append(label, info, caret);
+        holdFolderRow(head, name, arr);
         head.onclick = () => { state.allOpen = open ? new Set() : new Set([name]); refreshFilterGrid(); };   // one folder open at a time
         grid.appendChild(head);
         if (!open) return;
@@ -9719,6 +9721,13 @@
       el.addEventListener('click', e => {
         if (el.dataset.held === '1') { el.dataset.held = ''; e.preventDefault(); e.stopPropagation(); }
       }, true);
+    }
+    // Press and hold (2 s) a folder row or card in the All and type views: the same folder menu (copy, move, delete).
+    // The folder is the folder of its first file, so this works wherever the list came from.
+    function holdFolderRow(el, name, arr) {
+      const p = ((arr || []).find(x => x.path) || {}).path || '';
+      const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+      if (dir) attachHold(el, 2000, () => openFolderHoldMenu(el, { id: dir, name }, false));
     }
     function openFolderHoldMenu(anchor, folder, fromTray) {
       let m = document.getElementById('folderHoldMenu');
