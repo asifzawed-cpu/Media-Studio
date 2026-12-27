@@ -3572,6 +3572,12 @@
       if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
     }
     $('filterBackBtn').onclick = () => {
+      if (state.timeline) {   // timeline: Back goes up one level, then to the folders
+        if (state.tlPath && state.tlPath.length) state.tlPath = state.tlPath.slice(0, -1);
+        else { state.timeline = false; renderFilterChips(state.filterChip); }
+        if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type);
+        return;
+      }
       if (state.typeFolder) { state.typeFolder = null; if (state.filterLast) renderFilterGrid(state.filterLast.list, state.filterLast.type); return; }
       const back = state.filterReturn; state.filterReturn = null;
       closeFilterView();
@@ -3658,7 +3664,7 @@
     }
     $('stageBackBtn').onclick = () => window.aetheriaBack();   // same as the Back swipe: picture → Folders tray
 
-    // Read every folder's files in turn (one native browse at a time), then show the matching type
+    // Show what is read so far at once, then keep adding folders as they arrive (no wait for every folder)
     function openFilterAll(type) {
       if ($('filterView').hidden) state.filterReturn = null;
       if (type === 'all') state.allOpen = new Set();   // every fresh All view starts with folders closed
@@ -3668,7 +3674,10 @@
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       state.filterAllList = null;
       state.typeFolder = null;
+      state.timeline = false; state.tlPath = [];
+      state.filterChip = type;
       renderFilterChips(type);
+      hideFilterProgress();
       const grid = $('filterGrid');
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
       grid.innerHTML = '';
@@ -3680,11 +3689,26 @@
       const gen = state.filterGen = (state.filterGen || 0) + 1;
       // Every folder, then every subfolder found inside it, one native browse at a time
       const queue = filterFolders().map(f => ({ id: f.id, name: f.name }));
-      let calls = 0, doneN = 0;
-      setFilterProgress(0, Math.max(1, queue.length));
+      let calls = 0, doneN = 0, lastPaint = 0, paintTimer = null;
+      // Paint what is there now (at most every 300 ms), so the first files show without waiting for the rest
+      const paint = (force) => {
+        if (gen !== state.filterGen) return;
+        const now = Date.now();
+        if (!force && now - lastPaint < 300) { if (!paintTimer) paintTimer = setTimeout(() => { paintTimer = null; paint(true); }, 300); return; }
+        lastPaint = now;
+        if (!out.length) return;
+        keepScroll(() => renderFilterGrid(out, type));
+      };
+      const finishAll = () => {
+        if (gen !== state.filterGen) return;
+        if (paintTimer) { clearTimeout(paintTimer); paintTimer = null; }
+        hideFilterProgress();
+        state.aggCollect = null; state.filterAllList = out;
+        keepScroll(() => renderFilterGrid(out, type));
+      };
       const step = () => {
         if (gen !== state.filterGen) return;
-        if (!queue.length || calls >= 400 || !window.AndroidDirectStorage) { state.aggCollect = null; state.filterAllList = out; return renderFilterGrid(out, type); }
+        if (!queue.length || calls >= 400 || !window.AndroidDirectStorage) return finishAll();
         const f = queue.shift();
         calls++;
         setFilterProgress(doneN, doneN + queue.length + 1);
@@ -3695,6 +3719,7 @@
           done = true; clearTimeout(timer); doneN++;
           out.push(...files.map(x => Object.assign({}, x, { folderName: f.name })));
           (subs || []).forEach(sf => { if (sf && sf.id && sf.name && !String(sf.name).startsWith('.')) queue.push({ id: sf.id, name: sf.name }); });
+          paint(doneN === 1);   // the first folder shows at once
           step();
         };
         state.aggCollect = finish;
@@ -3704,23 +3729,48 @@
       step();
     }
 
-    // Loading bar with a percentage: folders read so far out of all folders (subfolders are added as found)
+    // Loading bar with a percentage: folders read so far out of all folders (subfolders are added as found).
+    // It sits above the grid, so the files already read stay on screen.
+    function ensureLoadLine() {
+      let l = $('fpLine');
+      if (!l) {
+        l = document.createElement('div'); l.id = 'fpLine';
+        l.style.cssText = 'padding:6px 12px;font-size:.8rem;color:#9cb3d1;flex:0 0 auto';
+        $('filterGrid').before(l);
+      }
+      return l;
+    }
     function setFilterProgress(done, total) {
-      const grid = $('filterGrid');
-      if (!$('fpFill')) grid.innerHTML = '<div class="filter-progress"><div class="fp-bar"><div id="fpFill" class="fp-fill"></div></div><div id="fpText" class="fp-text"></div></div>';
+      const l = ensureLoadLine();
       const pct = Math.min(100, Math.round(done / Math.max(1, total) * 100));
-      $('fpFill').style.width = pct + '%';
-      $('fpText').textContent = 'Loading folders… ' + pct + '%  (' + done + ' of ' + total + ')';
+      l.textContent = 'Loading folders… ' + pct + '%  (' + done + ' of ' + total + ')';
+      l.hidden = false;
+    }
+    function hideFilterProgress() { const l = $('fpLine'); if (l) l.hidden = true; }
+    // Re-drawing the grid keeps the scroll position
+    function keepScroll(fn) {
+      const g = $('filterGrid'), v = $('filterView');
+      const gy = g.scrollTop, vy = v.scrollTop;
+      fn();
+      g.scrollTop = gy; v.scrollTop = vy;
     }
 
     function renderFilterChips(current) {
       const types = [['all', 'All'], ['video', 'Video'], ['image', 'Photos'], ['doc', 'Documents'], ['audio', 'Audio'], ['file', 'Other']];
       $('filterChips').innerHTML = types.map(([k, l]) => `<button type="button" class="${k === current ? 'active' : ''}" data-chip="${k}">${l}</button>`).join('');
     }
+    // One tap: that type's folders. Second tap on the same type (not All): its files by year, month and day. Tap again: folders.
     $('filterChips').addEventListener('click', e => {
       const b = e.target.closest('[data-chip]');
       if (!b) return;
       const t = b.dataset.chip;
+      if (t !== 'all' && state.filterChip === t && state.filterAllList) {
+        state.timeline = !state.timeline; state.tlPath = []; state.typeFolder = null;
+        renderFilterChips(t);
+        renderFilterGrid(state.filterAllList, t);
+        return;
+      }
+      state.filterChip = t; state.timeline = false; state.tlPath = [];
       state.typeFolder = null;
       if (state.filterAllList) {
         renderFilterChips(t);
@@ -3747,7 +3797,7 @@
     function filterThumb(kind, it, live) {
       if (kind === 'image') {
         const img = document.createElement('img');
-        img.className = 'filter-media'; img.src = it.thumb || it.url; img.alt = ''; img.draggable = false;
+        img.className = 'filter-media'; img.src = it.thumb || it.url; img.alt = ''; img.draggable = false; img.loading = 'lazy'; img.decoding = 'async';
         return img;
       }
       if (kind === 'video' && live) {
@@ -3824,14 +3874,14 @@
       imgs.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
       if (!groups.size) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; return; }
       const noun = { video: ['video', 'videos'], image: ['photo', 'photos'], doc: ['document', 'documents'], audio: ['audio file', 'audio files'], file: ['file', 'files'] }[type] || ['file', 'files'];
-      sortFolderGroups([...groups.entries()]).forEach(([name, arr]) => {
+      sortFolderGroups([...groups.entries()]).forEach(([name, arr], ci) => {
         sortFilterList(arr, false);
         const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'filter-tile filter-folder-card';
         card.title = name;
-        card.appendChild(filterThumb(type, arr[0], true));   // latest file of the folder is the preview
+        card.appendChild(filterThumb(type, arr[0], ci < 12));   // latest file of the folder is the preview; videos loop for the first 12 only
         card.appendChild(filterTxt('📁 ' + name, arr.length + ' ' + (arr.length === 1 ? noun[0] : noun[1]) + (total ? ' · ' + fmtBytes(total) : ''), ''));
         card.onclick = () => { state.typeFolder = name; renderFilterGrid(state.filterLast.list, type); };
         grid.appendChild(card);
@@ -3880,17 +3930,82 @@
       const grid = $('filterGrid');
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
       if (!isAll) $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (state.typeFolder || 'folders');
+      if (!isAll && state.timeline) { renderTimeline(list, type); return; }
       if (!isAll && !state.typeFolder) { renderTypeFolders(all, grid, type); return; }
       grid.innerHTML = '';
       if (!all.length) { grid.innerHTML = `<div class="filter-empty">No ${isAll ? 'files' : FILTER_LABEL[type].toLowerCase()} found in any folder.</div>`; state.filterItems = []; return; }
       if (isAll) { renderAllFolders(all, grid); return; }
-      const items = all.slice(0, 400);   // keep the grid light on large folders
+      const items = all;
       state.filterItems = items;
-      if (all.length > items.length) grid.insertAdjacentHTML('beforeend', `<div class="filter-more">Showing the first ${items.length} of ${all.length}. Use a type to narrow it.</div>`);
       // The latest video of each folder is a 3-second loop preview (capped so a long list stays light)
       const liveSet = new Set(); const seenFolder = new Set();
       items.forEach((it, idx) => { if (it.type === 'video' && !seenFolder.has(it.folderName) && liveSet.size < 12) { seenFolder.add(it.folderName); liveSet.add(idx); } });
-      items.forEach((it, idx) => grid.appendChild(fileTile(it, type, idx, liveSet.has(idx))));
+      appendTilesChunked(grid, items, (it, idx) => fileTile(it, type, idx, liveSet.has(idx)));
+    }
+
+    // Tiles arrive in chunks of 60: the next chunk is added when the end of the list scrolls near the screen
+    function appendTilesChunked(grid, items, makeTile) {
+      const CH = 60;
+      let n = 0;
+      let io = null;
+      const sentinel = document.createElement('div');
+      sentinel.className = 'filter-more';
+      sentinel.style.cssText = 'grid-column:1/-1;height:1px;padding:0';
+      grid.appendChild(sentinel);
+      const addChunk = () => {
+        if (!sentinel.isConnected) { if (io) io.disconnect(); return; }
+        const end = Math.min(items.length, n + CH);
+        const frag = document.createDocumentFragment();
+        for (; n < end; n++) frag.appendChild(makeTile(items[n], n));
+        sentinel.before(frag);
+        if (n >= items.length) { if (io) io.disconnect(); sentinel.remove(); return; }
+        if (io) { io.unobserve(sentinel); io.observe(sentinel); }   // re-check: the sentinel may still be on screen
+      };
+      if ('IntersectionObserver' in window) {
+        io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) addChunk(); }, { rootMargin: '300px 0px' });
+        io.observe(sentinel);
+      }
+      addChunk();
+      if (!io) while (sentinel.isConnected && n < items.length) addChunk();
+    }
+
+    // Timeline (second tap on a type chip): that type's files by year, then month, then day
+    const TL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    function renderTimeline(list, type) {
+      const grid = $('filterGrid');
+      grid.className = 'filter-grid' + (state.viewMode === 'details' ? ' as-list' : '');
+      const path = state.tlPath || [];
+      const ymd = it => {
+        if (!it.dateMs) return ['?', '?', '?'];
+        const x = new Date(it.dateMs);
+        return [String(x.getFullYear()), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')];
+      };
+      const items = list.filter(it => it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      const inPath = items.filter(it => { const k = ymd(it); return path.every((p, i) => k[i] === p); });
+      const crumbs = path.map((p, i) => p === '?' ? 'No date' : i === 1 ? TL_MONTHS[+p - 1] : i === 2 ? 'Day ' + (+p) : p);
+      $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (crumbs.length ? crumbs.join(' · ') : 'Timeline');
+      grid.innerHTML = '';
+      if (!inPath.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found.</div>`; state.filterItems = []; return; }
+      if (path.length === 3) {   // a day: its files, newest first
+        state.filterItems = inPath;
+        appendTilesChunked(grid, inPath, (it, idx) => fileTile(it, type, idx, false));
+        return;
+      }
+      const level = path.length;
+      const buckets = new Map();
+      inPath.forEach(it => { const k = ymd(it)[level]; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(it); });
+      state.filterItems = [];
+      [...buckets.keys()].sort((a, b) => b.localeCompare(a)).forEach(k => {
+        const arr = buckets.get(k);
+        const total = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0);
+        const label = k === '?' ? 'No date' : level === 0 ? k : level === 1 ? TL_MONTHS[+k - 1] : 'Day ' + (+k);
+        const tile = document.createElement('button');
+        tile.type = 'button'; tile.className = 'filter-tile filter-folder-card';
+        const ic = document.createElement('div'); ic.className = 'filter-ico'; ic.textContent = level === 0 ? '🗓' : '📅';
+        tile.append(ic, filterTxt(label, arr.length + (arr.length === 1 ? ' file' : ' files') + (total ? ' · ' + fmtBytes(total) : ''), ''));
+        tile.onclick = () => { state.tlPath = [...path, k]; renderFilterGrid(state.filterLast.list, type); };
+        grid.appendChild(tile);
+      });
     }
 
     // Tapping a file opens it in Stage view
