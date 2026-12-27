@@ -3881,7 +3881,7 @@
     // One file tile: grid shows preview + name; details shows the same preview as a row with folder, size and date
     function fileTile(it, kind, idx, live) {
       const tile = document.createElement('button');
-      tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name;
+      tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name; tile.dataset.idx = String(idx);
       tile.appendChild(filterThumb(kind, it, live));
       const when = it.dateMs ? new Date(it.dateMs).toLocaleDateString() + (state.timeline ? ' · ' + new Date(it.dateMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') : '';
       const sub = [state.timeline ? '' : it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), when].filter(Boolean).join(' · ');
@@ -4020,7 +4020,7 @@
         const g = $('filterGrid');
         g.scrollTop = f * g.scrollHeight;
       });
-      $('filterGrid').addEventListener('scroll', updateRail, { passive: true });
+      $('filterGrid').addEventListener('scroll', () => { updateRail(); updateHeroes(); }, { passive: true });
       return r;
     }
     function setRail(on) { const r = ensureRail(); r.hidden = !on; }
@@ -4049,6 +4049,34 @@
       const g = $('filterGrid');
       const gr = g.getBoundingClientRect();
       g.scrollTop += (h.getBoundingClientRect().top - gr.top) - 8;
+    }
+    // The year preview swipes: it shows the first file at the top of the list (of that year) as you scroll
+    function updateHeroes() {
+      const g = $('filterGrid');
+      const heroes = g.querySelectorAll('.tl-hero');
+      if (!heroes.length) return;
+      const type = state.filterLast ? state.filterLast.type : 'image';
+      const top = g.getBoundingClientRect().top;
+      const tiles = [...g.querySelectorAll('.filter-tile[data-idx]')];
+      heroes.forEach(h => {
+        let pick = null;
+        for (const t of tiles) {
+          if (t.getBoundingClientRect().bottom <= top + 4) continue;
+          const it = state.filterItems[+t.dataset.idx];
+          if (it && String(new Date(it.dateMs || 0).getFullYear()) === h.dataset.year) { pick = it; break; }
+        }
+        if (!pick) return;
+        const key = pick.path || pick.url || '';
+        if (key === h.dataset.cur) return;
+        h.dataset.cur = key;
+        const isLive = type === 'video' && h.dataset.live === '1';
+        const next = document.createElement('div');
+        next.className = 'tl-hero-media swipe-in';
+        next.appendChild(filterThumb(type, pick, isLive));
+        const old = h.querySelector('.tl-hero-media');
+        if (old) old.replaceWith(next); else h.prepend(next);
+        h.querySelector('.tl-hero-cap').textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Now · ') + pick.name;
+      });
     }
     // Where we are: the marker follows the scroll, the HUD names the row at the top, its tick lights up
     function updateRail() {
@@ -4109,17 +4137,30 @@
         return w;
       };
       // Under an opened All / month / day: a larger preview of its newest file, live for videos
-      const hero = arr => {
+      const hero = (arr, y) => {
         const h = document.createElement('div');
         h.className = 'tl-hero';
+        h.dataset.year = y;
         const it = newestOf(arr);
         const isLive = type === 'video' && liveLeft > 0;
         if (isLive) liveLeft--;
-        h.appendChild(filterThumb(type, it, isLive));
+        h.dataset.live = isLive ? '1' : '0';
+        h.dataset.cur = it.path || it.url || '';
+        const media = document.createElement('div');
+        media.className = 'tl-hero-media';
+        media.appendChild(filterThumb(type, it, isLive));
         const cap = document.createElement('div');
         cap.className = 'tl-hero-cap';
         cap.textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Latest · ') + it.name;
-        h.appendChild(cap);
+        const size = document.createElement('button');
+        size.type = 'button'; size.className = 'tl-hero-size'; size.textContent = '⇕'; size.title = 'Change height';
+        size.onclick = e => {
+          e.stopPropagation();
+          const nx = { s: 'm', m: 'l', l: 's' }[h.dataset.size || 'm'];
+          h.dataset.size = nx;
+          h.style.height = { s: '64px', m: '96px', l: '160px' }[nx];
+        };
+        h.append(media, cap, size);
         return h;
       };
       const row = (key, level, label, full, short, arr, isOpen) => {
@@ -4202,7 +4243,7 @@
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
         const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
-        grid.appendChild(hero(yArr));   // one live preview per opened year
+        grid.appendChild(hero(yArr, y));   // one preview per opened year; it swipes to the file at the top of the list
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
@@ -9693,9 +9734,13 @@
     .tl-prev { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; margin-right: 10px; background: #060e18; border: 1px solid rgba(94,231,255,.25); }
     .tl-prev .filter-media, .tl-hero .filter-media { width: 100%; height: 100%; object-fit: cover; display: block; }
     .tl-prev .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
-    .tl-hero { position: relative; margin: 2px 0 12px 30px; height: 150px; width: min(72%, 320px); border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
-    .tl-hero .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
-    .tl-hero-cap { position: absolute; left: 8px; right: 8px; bottom: 6px; font: 600 .68rem/1.2 ui-monospace, monospace; color: #5ee7ff; text-shadow: 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-hero { position: relative; margin: 2px 0 12px 0; height: 96px; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
+    .tl-hero-media { position: absolute; inset: 0; }
+    .tl-hero-media.swipe-in { animation: tlSwipe .35s cubic-bezier(.2,.8,.2,1); }
+    @keyframes tlSwipe { from { transform: translateX(46px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .tl-hero-size { position: absolute; top: 6px; right: 6px; z-index: 3; width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(94,231,255,.5); background: rgba(6,18,32,.75); color: #5ee7ff; font-size: .9rem; line-height: 1; }
+    .tl-hero .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; }
+    .tl-hero-cap { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: 6px; padding-top: 14px; font: 600 .68rem/1.2 ui-monospace, monospace; color: #5ee7ff; text-shadow: 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tl-dayline { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px 4px; font: 700 .72rem/1 ui-monospace, monospace; letter-spacing: .08em; color: #5ee7ff; text-shadow: 0 0 6px rgba(94,231,255,.7); }
     .tl-dayline.tl-mk1 { font-size: .8rem; color: #cdf6ff; }
     .tl-dayline::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #5ee7ff, transparent); }
