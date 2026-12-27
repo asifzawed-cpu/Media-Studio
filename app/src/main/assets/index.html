@@ -1760,7 +1760,8 @@
     .pro-card input { min-height: 46px; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(255,255,255,.28); background: #050a18; color: #fff; padding: 0 12px; font-size: 1rem; }
     .pro-card .pro-req strong { color: #f6e6b0; letter-spacing: .08em; user-select: all; }
     .pro-trial { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 9500; padding: 7px 14px; border-radius: 999px; background: rgba(12,20,40,.92); border: 1px solid rgba(231,193,90,.7); color: #f6e6b0; font-size: .85rem; cursor: pointer; }
-</style>
+    .tl-more{display:block;width:calc(100% - 16px);margin:12px 8px 24px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,55,.45);background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+  </style>
 </head>
 <body>
   <div id="gamesOverlay" class="games-overlay" hidden>
@@ -3756,7 +3757,7 @@
       state.filterAllList = null;
       state.typeFolder = null;
       state.tlFolder = ''; state.tlFocus = null;
-      state.timeline = false;
+      state.timeline = state.filterScope === 'all' && type !== 'all';
       state.filterChip = type;
       renderFilterChips(type);
       hideFilterProgress();
@@ -3866,7 +3867,8 @@
         renderFilterGrid(state.filterAllList, t);
         return;
       }
-      state.filterChip = t; state.timeline = false; state.tlFocus = null;
+      // In All folders, a single tap on a type opens its timeline directly (latest files first)
+      state.filterChip = t; state.timeline = state.filterScope === 'all' && t !== 'all'; state.tlFocus = null;
       state.typeFolder = null;
       if (state.filterAllList) {
         renderFilterChips(t);
@@ -4434,7 +4436,12 @@
       // The folder chosen in the header drop-down (if it is still in this list) limits the timeline
       if (state.tlFolder && !list.some(it => it.type === type && (it.folderName || 'Storage') === state.tlFolder)) state.tlFolder = '';
       // A double-tapped year (state.tlFocus) shows only its own files
-      const items = list.filter(it => it.type === type && (!state.tlFolder || (it.folderName || 'Storage') === state.tlFolder) && (!state.tlFocus || ymd(it)[0] === state.tlFocus)).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      const TL_PAGE = 50;
+      const allItems = list.filter(it => it.type === type && (!state.tlFolder || (it.folderName || 'Storage') === state.tlFolder) && (!state.tlFocus || ymd(it)[0] === state.tlFocus)).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      // Only the newest 50 are drawn at first (the rest is already loaded); 'Show more' draws the next 50
+      const tlKey = type + '|' + state.tlFolder + '|' + (state.tlFocus || '');
+      if (state.tlLimitKey !== tlKey) { state.tlLimitKey = tlKey; state.tlLimit = TL_PAGE; }
+      const items = allItems.slice(0, state.tlLimit);
       $('filterTitle').textContent = FILTER_LABEL[type] + ' · Timeline';
       buildFolderPick(list, type);
       syncFolderPick();
@@ -4444,7 +4451,7 @@
         open.add(state.tlFocus);
         const fb = document.createElement('div');
         fb.className = 'tl-focus';
-        const fl = document.createElement('span'); fl.textContent = '⤢ ' + state.tlFocus + ' · ' + items.length + (items.length === 1 ? ' file' : ' files');
+        const fl = document.createElement('span'); fl.textContent = '⤢ ' + state.tlFocus + ' · ' + allItems.length + (allItems.length === 1 ? ' file' : ' files');
         const fbk = document.createElement('button'); fbk.type = 'button'; fbk.textContent = '⤴ Whole timeline';
         fbk.onclick = () => { state.tlFocus = null; renderFilterGrid(list, type); };
         fb.append(fl, fbk);
@@ -4622,6 +4629,13 @@
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
+      if (allItems.length > items.length) {
+        const more = document.createElement('button');
+        more.type = 'button'; more.className = 'tl-more';
+        more.textContent = 'Show ' + Math.min(TL_PAGE, allItems.length - items.length) + ' more · ' + items.length + ' of ' + allItems.length + ' shown';
+        more.onclick = () => { state.tlLimit = items.length + TL_PAGE; renderFilterGrid(list, type); };
+        grid.appendChild(more);
+      }
       state.filterItems = shown;
       placeRail();
     }
