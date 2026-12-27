@@ -3755,6 +3755,10 @@
     $('stageMenuBtn').onclick = () => $('menuBtn').click();     // the same menu as everywhere else
 
     // Show what is read so far at once, then keep adding folders as they arrive (no wait for every folder)
+    // Grid class for a type: list rows for documents, audio and other files, or in Details view
+    function filterGridClass(type) {
+      return 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
+    }
     function openFilterAll(type) {
       if ($('filterView').hidden) state.filterReturn = null;
       if (type === 'all') state.allOpen = new Set();   // every fresh All view starts with folders closed
@@ -3770,7 +3774,7 @@
       renderFilterChips(type);
       hideFilterProgress();
       const grid = $('filterGrid');
-      grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
+      grid.className = filterGridClass(type);
       freeVideosIn(grid);
       grid.innerHTML = '';
       if (type === 'doc' && !documentsGranted()) {
@@ -4201,7 +4205,7 @@
       filterViewShape();
       const grid = $('filterGrid');
       freeVideosIn(grid);   // give back the decoders of the tiles being replaced
-      grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
+      grid.className = filterGridClass(type);
       if (!isAll) $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (state.typeFolder || 'folders');
       if (!isAll && state.timeline) { renderTimeline(list, type); return; }
       if (!isAll && !state.typeFolder) { renderTypeFolders(all, grid, type); return; }
