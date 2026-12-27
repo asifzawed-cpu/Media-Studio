@@ -3175,13 +3175,6 @@
     }
 
     // ===== Folder levels: main folders, then subfolders, then files (folders always first) =====
-    function fmtBytes(b) {
-      b = Number(b) || 0;
-      if (b < 1024) return b + ' B';
-      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
-      if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB';
-      return (b / 1073741824).toFixed(2) + ' GB';
-    }
     // Learns repeated steps: after each folder open, suggest the folder that most often came next
     const ACT_KEY = 'aet.actLog';
     function actLoad() { try { return JSON.parse(localStorage.getItem(ACT_KEY) || '[]'); } catch (_) { return []; } }
@@ -8241,36 +8234,6 @@
       }, 350);
     }
 
-    // Vertical drag: left half = volume, right half = brightness (horizontal drags still change items)
-    const drag = { x0: 0, y0: 0, mode: null, start: 0, kind: '' };
-    function attachShieldGestures(sh) {
-      sh.onclick = onShieldClick;
-      sh.addEventListener('touchstart', e => {
-        const t = e.touches[0];
-        drag.x0 = t.clientX; drag.y0 = t.clientY; drag.mode = null;
-        const left = drag.x0 < window.innerWidth / 2;
-        drag.kind = left ? 'vol' : 'bri';
-        if (!left && !state.brightnessOverride && window.AndroidDirectStorage && AndroidDirectStorage.getSystemBrightness) {
-          // start a brightness swipe from the current system level
-          try { state.brightness = clamp(Number(AndroidDirectStorage.getSystemBrightness()) || state.brightness, 0.15, 1); } catch (e) {}
-        }
-        drag.start = left ? state.volume : state.brightness;   // volume is 0 to 3
-      }, { passive: true });
-      sh.addEventListener('touchmove', e => {
-        if (e.touches.length !== 1) return;
-        const t = e.touches[0];
-        const dx = t.clientX - drag.x0, dy = t.clientY - drag.y0;
-        if (!drag.mode) {
-          if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) drag.mode = 'v';
-          else if (Math.abs(dx) > 12) drag.mode = 'h';
-        }
-        if (drag.mode !== 'v') return;
-        const frac = -dy / (window.innerHeight * 0.6); // a 60%-of-screen swipe spans the full range
-        if (drag.kind === 'vol') setVolume(drag.start + frac * 3);
-        else setBrightness(drag.start + frac);
-      }, { passive: true });
-    }
-
     const _renderStageV6 = renderStage;
     renderStage = function () {
       _renderStageV6();
@@ -8643,11 +8606,6 @@
       body.append(input, status, list);
       ensureAllMedia(l => { files = l; status.textContent = `Searching ${l.length} files on this phone. Words like March, summer, last week, 2025, photos, videos, PDF.`; run(); });
     }
-    function openExternal(it) {
-      const mime = it.type === 'image' ? 'image/*' : it.type === 'video' ? 'video/*' : it.type === 'audio' ? 'audio/*' : '*/*';
-      if (B() && typeof B().openWithExternal === 'function') B().openWithExternal('', it.path, mime);
-      else showDelToast('Opening files works in the Android app');
-    }
 
     // --- Accessibility pack: text size, contrast, less motion (saved on this phone) ---
     const A11Y = [
@@ -8849,21 +8807,6 @@
     }
     window.onVaultUnlocked = (ok, msg) => { if (!ok && msg) showDelToast(msg); if (window.__vaultRender) window.__vaultRender(); };
     window.onVaultLocked = () => { if (window.__vaultRender) window.__vaultRender(); };
-    function openAdvSheet(key, title) {
-      const body = $('advSheetBody');
-      $('advSheetTitle').textContent = title;
-      body.innerHTML = '';
-      if (key === 'video') {
-        const go = el('button', null, '🎬 Open Video Creator'); go.type = 'button';
-        go.onclick = () => { closeAdvSheet(); $('drawerCreateVideoBtn').click(); };
-        body.append(el('div', 'adv-hint', 'Make a video from your photos and clips, with text, music and transitions.'), go);
-      } else if (ADV_RENDER[key]) {
-        ADV_RENDER[key](body);
-      }
-      $('advSheet').hidden = false;
-      body.scrollTop = 0;
-      pushLayer('adv');
-    }
     // Hides the popup only (used by the back gesture, which has already left its layer)
     function hideAdvSheet() {
       $('advSheet').hidden = true;
