@@ -1772,6 +1772,9 @@
     .tl-loader-s{margin-top:5px;font-size:13px;line-height:1.35;color:#a9dbe8}
     .tl-bar{height:4px;margin-top:9px;border-radius:2px;background:rgba(0,240,255,.15);overflow:hidden}
     .tl-bar i{display:block;height:100%;background:linear-gradient(90deg,#00F0FF,#7c5cff);box-shadow:0 0 8px #00F0FF;transition:width .4s ease}
+    /* In Details (list) view the loader spans the whole row, not one narrow column */
+    .filter-view .filter-grid .tl-loader{grid-column:1 / -1 !important;display:flex !important;flex-direction:row !important;width:auto !important;max-width:none !important;height:auto !important;min-width:0;flex:none}
+    .filter-view .filter-grid .tl-loader-txt{flex:1 1 auto;min-width:0;width:auto}
     @media (prefers-reduced-motion: reduce){ .tl-loader::after,.tl-ring::before{animation:none} }
   </style>
 </head>
