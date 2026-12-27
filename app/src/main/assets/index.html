@@ -4072,6 +4072,31 @@
       });
       const shown = [];
       const sumOf = arr => { const b = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0); return arr.length + (arr.length === 1 ? ' file' : ' files') + (b ? ' · ' + fmtBytes(b) : ''); };
+      // Previews: the newest file of each row. Videos loop live for 3 s (at most 12 on screen at once).
+      let liveLeft = 12;
+      const newestOf = arr => arr.reduce((a, b) => ((b.dateMs || 0) > (a.dateMs || 0) ? b : a), arr[0]);
+      const previewOf = arr => {
+        const w = document.createElement('div');
+        w.className = 'tl-prev';
+        const isLive = type === 'video' && liveLeft > 0;
+        if (isLive) liveLeft--;
+        w.appendChild(filterThumb(type, newestOf(arr), isLive));
+        return w;
+      };
+      // Under an opened All / month / day: a larger preview of its newest file, live for videos
+      const hero = arr => {
+        const h = document.createElement('div');
+        h.className = 'tl-hero';
+        const it = newestOf(arr);
+        const isLive = type === 'video' && liveLeft > 0;
+        if (isLive) liveLeft--;
+        h.appendChild(filterThumb(type, it, isLive));
+        const cap = document.createElement('div');
+        cap.className = 'tl-hero-cap';
+        cap.textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Latest · ') + it.name;
+        h.appendChild(cap);
+        return h;
+      };
       const row = (key, level, label, full, short, arr, isOpen) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -4083,7 +4108,7 @@
         nm.textContent = (level === 0 ? '🗓 ' : level === 1 ? '📅 ' : '• ') + label;
         const inf = document.createElement('span'); inf.className = 'filter-head-info'; inf.textContent = sumOf(arr);
         const cr = document.createElement('span'); cr.className = 'filter-caret'; cr.textContent = isOpen ? '▴' : '▾';
-        b.append(nm, inf, cr);
+        b.append(previewOf(arr), nm, inf, cr);
         b.onclick = () => {
           if (open.has(key)) open.delete(key); else open.add(key);
           keepScroll(() => renderFilterGrid(list, type));
@@ -4121,7 +4146,7 @@
             full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
           }
           grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
-          if (dOpen) arr.forEach(fileRow);
+          if (dOpen) { grid.appendChild(hero(arr)); arr.forEach(fileRow); }
         });
       };
       tlSortKeys(tree.keys()).forEach(y => {
@@ -4131,6 +4156,7 @@
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
         const ySplit = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
+        grid.appendChild(hero(yArr));
         if (ySplit === 'all') { yArr.forEach(fileRow); return; }
         if (ySplit === 'day') {
           tlSortKeys(ym.keys()).forEach(mk => {
@@ -4148,6 +4174,7 @@
           grid.appendChild(row(mk, 1, mLabel, y + ' · ' + mLabel, mm === '?' ? '—' : TL_MONTHS[+mm - 1].slice(0, 3).toUpperCase(), mArr, mOpen));
           if (!mOpen) return;
           const mSplit = splitBar(mk, [['all', 'All files'], ['day', 'By day']]);
+          grid.appendChild(hero(mArr));
           if (mSplit === 'day') dayRows(mk, dm, mLabel, y);
           else mArr.forEach(fileRow);
         });
@@ -9634,6 +9661,12 @@
     .tl-tick.on span { color: #5ee7ff; text-shadow: 0 0 8px rgba(94,231,255,.9); }
     @keyframes tlIn { from { opacity: 0; transform: translateY(-50%) translateX(16px) scale(.6); } to { opacity: 1; transform: translateY(-50%) translateX(0) scale(1); } }
     .tl-marker { position: absolute; right: -6px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 12px #5ee7ff, 0 0 30px rgba(94,231,255,.7); transition: top .55s cubic-bezier(.2,.8,.2,1); animation: tlPulse 1.6s ease-in-out infinite; }
+    .tl-prev { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; margin-right: 10px; background: #060e18; border: 1px solid rgba(94,231,255,.25); }
+    .tl-prev .filter-media, .tl-hero .filter-media { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tl-prev .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+    .tl-hero { position: relative; margin: 2px 0 12px 30px; height: 150px; width: min(72%, 320px); border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
+    .tl-hero .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+    .tl-hero-cap { position: absolute; left: 8px; right: 8px; bottom: 6px; font: 600 .68rem/1.2 ui-monospace, monospace; color: #5ee7ff; text-shadow: 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tl-split { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px 30px; }
     .tl-split button { border: 1px solid rgba(94,231,255,.35); background: rgba(8,20,36,.6); color: #9cb3d1; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: .78rem; line-height: 1; }
     .tl-split button.on { background: rgba(94,231,255,.18); color: #5ee7ff; border-color: #5ee7ff; box-shadow: 0 0 10px rgba(94,231,255,.4); }
