@@ -3897,6 +3897,7 @@
             if (url) await thumbDB.put(job.key, url);
           }
           thumbCache.set(job.key, url);
+          if (thumbCache.size > 120) thumbCache.delete(thumbCache.keys().next().value);   // keep memory low
         }
         try { job.cb(url); } catch (e) { /* the tile was removed */ }
         await new Promise(r => setTimeout(r, 12));
@@ -3911,7 +3912,7 @@
         const f = e.target._load; e.target._load = null;
         if (f) f();
       });
-    }, { rootMargin: '250px 0px' }) : null;
+    }, { rootMargin: '120px 0px' }) : null;
     function thumbBox(kind, it) {
       const box = document.createElement('div');
       box.className = 'filter-thumbbox';
@@ -4207,11 +4208,27 @@
       }
     }
     // The year preview swipes: it shows the first file at the top of the list (of that year) as you scroll
+    // Show one file in the strip (sliding in from the right)
+    function setHeroItem(h, pick) {
+      if (!pick) return;
+      const type = state.filterLast ? state.filterLast.type : 'image';
+      const key = pick.path || pick.url || '';
+      if (key === h.dataset.cur) return;
+      h.dataset.cur = key;
+      h._item = pick;
+      const isLive = type === 'video' && h.dataset.live === '1';
+      const next = document.createElement('div');
+      next.className = 'tl-hero-media swipe-in';
+      next.appendChild(filterThumb(type, pick, isLive));
+      const old = h.querySelector('.tl-hero-media');
+      if (old) old.replaceWith(next); else h.prepend(next);
+      h.querySelector('.tl-hero-cap').textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Now · ') + pick.name;
+    }
+    // While scrolling, the strip shows the file at the top of the list (inside its folder when one is chosen)
     function updateHeroes() {
       const g = $('filterGrid');
       const heroes = g.querySelectorAll('.tl-hero');
       if (!heroes.length) return;
-      const type = state.filterLast ? state.filterLast.type : 'image';
       const top = g.getBoundingClientRect().top;
       const tiles = [...g.querySelectorAll('.filter-tile[data-idx]')];
       heroes.forEach(h => {
@@ -4219,20 +4236,11 @@
         for (const t of tiles) {
           if (t.getBoundingClientRect().bottom <= top + 4) continue;
           const it = state.filterItems[+t.dataset.idx];
-          if (it && String(new Date(it.dateMs || 0).getFullYear()) === h.dataset.year) { pick = it; break; }
+          if (!it || String(new Date(it.dateMs || 0).getFullYear()) !== h.dataset.year) continue;
+          if (h.dataset.folder && it.folderName !== h.dataset.folder) continue;
+          pick = it; break;
         }
-        if (!pick) return;
-        const key = pick.path || pick.url || '';
-        if (key === h.dataset.cur) return;
-        h.dataset.cur = key;
-        const isLive = type === 'video' && h.dataset.live === '1';
-        const next = document.createElement('div');
-        next.className = 'tl-hero-media swipe-in';
-        next.appendChild(filterThumb(type, pick, isLive));
-        const old = h.querySelector('.tl-hero-media');
-        if (old) old.replaceWith(next); else h.prepend(next);
-        h._item = pick;
-        h.querySelector('.tl-hero-cap').textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Now · ') + pick.name;
+        setHeroItem(h, pick);
       });
     }
     // Where we are: the marker follows the scroll, the HUD names the row at the top, its tick lights up
@@ -4296,7 +4304,7 @@
         const h = document.createElement('div');
         h.className = 'tl-hero';
         h.dataset.year = y;
-        const it = newestOf(arr);
+        const it = arr[0];   // first file in the current sort order
         const isLive = type === 'video' && liveLeft > 0;
         if (isLive) liveLeft--;
         h.dataset.live = isLive ? '1' : '0';
@@ -4307,7 +4315,7 @@
         media.appendChild(filterThumb(type, it, isLive));
         const cap = document.createElement('div');
         cap.className = 'tl-hero-cap';
-        cap.textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Latest · ') + it.name;
+        cap.textContent = (isLive ? '● LIVE · 3 s loop · ' : 'First · ') + it.name;
         const size = document.createElement('button');
         size.type = 'button'; size.className = 'tl-hero-size'; size.textContent = '⇕'; size.title = 'Change height';
         size.onclick = e => {
@@ -4393,6 +4401,33 @@
         });
         return out;
       };
+      const folderChips = arr => {
+        const wrap = document.createElement('div');
+        wrap.className = 'tl-folders';
+        const groups = new Map();
+        arr.forEach(it => { const k = it.folderName || 'Storage'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
+        const add = (label, key, n, on) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'tl-fchip' + (on ? ' on' : '');
+          b.dataset.folder = key; b.textContent = label + ' · ' + n;
+          wrap.appendChild(b);
+        };
+        add('All', '', arr.length, true);
+        [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(k => add(k, k, groups.get(k).length, false));
+        wrap.onclick = e => {
+          const b = e.target.closest('[data-folder]');
+          if (!b) return;
+          e.stopPropagation();
+          const key = b.dataset.folder;
+          const strip = wrap.parentNode;
+          const h = strip.querySelector('.tl-hero');
+          wrap.querySelectorAll('.tl-fchip').forEach(x => x.classList.toggle('on', x === b));
+          h.dataset.folder = key;
+          const items = key ? groups.get(key) : arr;
+          setHeroItem(h, items[0]);
+        };
+        return wrap;
+      };
       const markerEl = m => {
         const d = document.createElement('div');
         d.className = 'tl-dayline tl-mk' + m.level;
@@ -4409,7 +4444,12 @@
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
         const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
-        grid.appendChild(hero(yArr, y));   // one preview per opened year; it swipes to the file at the top of the list
+        // Sticky strip: folder row + the preview. Tapping a folder shows that folder's first file.
+        const strip = document.createElement('div');
+        strip.className = 'tl-strip';
+        strip.appendChild(folderChips(yArr));
+        strip.appendChild(hero(yArr, y));
+        grid.appendChild(strip);
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
@@ -9910,7 +9950,11 @@
     .tl-dayline { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px 4px; font: 700 .72rem/1 ui-monospace, monospace; letter-spacing: .08em; color: #5ee7ff; text-shadow: 0 0 6px rgba(94,231,255,.7); }
     .tl-dayline.tl-mk1 { font-size: .8rem; color: #cdf6ff; }
     .tl-dayline::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #5ee7ff, transparent); }
-    .filter-grid.tl-list > .tl-dayline, .filter-grid.tl-list > .tl-split, .filter-grid.tl-list > .tl-hero { grid-column: 1 / -1; }
+    .filter-grid.tl-list > .tl-dayline, .filter-grid.tl-list > .tl-split, .filter-grid.tl-list > .tl-hero, .filter-grid.tl-list > .tl-strip { grid-column: 1 / -1; }
+    .tl-strip { position: sticky; top: 0; z-index: 4; background: linear-gradient(#0b1324, rgba(11,19,36,.96)); padding: 2px 0 8px; }
+    .tl-folders { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+    .tl-fchip { flex: 0 0 auto; border: 1px solid rgba(94,231,255,.35); background: rgba(8,20,36,.6); color: #9cb3d1; border-radius: 999px; padding: 5px 10px; font-size: .72rem; line-height: 1; }
+    .tl-fchip.on { color: #5ee7ff; border-color: #5ee7ff; background: rgba(94,231,255,.15); }
     .filter-docprev { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0a1424; padding: 6px; box-sizing: border-box; }
     .filter-docprev .dp-ico { font-size: 1.3rem; }
     .filter-docprev .dp-name { font: 600 .6rem/1.2 ui-monospace, monospace; color: #cdf6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
