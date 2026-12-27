@@ -4322,18 +4322,47 @@
           e.stopPropagation();
           const nx = { s: 'm', m: 'l', l: 's' }[h.dataset.size || 'm'];
           h.dataset.size = nx;
-          h.style.height = { s: '64px', m: '96px', l: '160px' }[nx];
+          state.heroPx = { s: 64, m: 96, l: 160 }[nx];
+          h.style.height = state.heroPx + 'px';
         };
         h.append(media, cap, size);
-        // Swipe down on the preview: it pops out as a big preview of this file
+        if (state.heroPx) h.style.height = state.heroPx + 'px';   // keeps the height the person chose
+        // Hold, then drag up or down: resizes the preview (the page does not scroll meanwhile)
+        // Quick swipe down: pops it out as a big preview of this file
         // The release can happen lower down, over other tiles, so it is listened for on the page
         h.addEventListener('pointerdown', e => {
-          const y0 = e.clientY;
+          if (e.target.closest && e.target.closest('.tl-hero-size')) return;
+          const y0 = e.clientY, startH = h.offsetHeight;
+          let resizing = false, moved = false;
+          const holdT = setTimeout(() => {
+            if (moved) return;
+            resizing = true; h.classList.add('resizing');
+            if (navigator.vibrate) navigator.vibrate(12);
+          }, 350);
+          const move = ev => {
+            if (!resizing) { if (Math.abs(ev.clientY - y0) > 10) { moved = true; clearTimeout(holdT); } return; }
+            const hMax = Math.round(window.innerHeight * 0.6);
+            const hh = Math.max(64, Math.min(hMax, startH + (ev.clientY - y0)));
+            h.style.height = hh + 'px';
+            state.heroPx = hh;
+          };
+          const block = ev => { if (resizing) ev.preventDefault(); };   // stop the grid scrolling while resizing
           const up = ev => {
+            clearTimeout(holdT);
+            document.removeEventListener('pointermove', move);
             document.removeEventListener('pointerup', up);
+            document.removeEventListener('pointercancel', up);
+            document.removeEventListener('touchmove', block);
+            h.classList.remove('resizing');
+            const wasResizing = resizing;
+            resizing = false;
+            if (wasResizing) return;
             if (ev.clientY - y0 > 60 && h._item) showPop(h._item, state.filterItems.indexOf(h._item));
           };
+          document.addEventListener('pointermove', move);
           document.addEventListener('pointerup', up);
+          document.addEventListener('pointercancel', up);
+          document.addEventListener('touchmove', block, { passive: false });
         });
         return h;
       };
@@ -9943,7 +9972,8 @@
     .tl-prev .filter-thumbbox, .tl-hero .filter-thumbbox { width: 100%; height: 100%; aspect-ratio: auto; }
     .tl-prev .filter-thumbbox .filter-ico, .tl-hero .filter-thumbbox .filter-ico { height: 100%; }
     .tl-prev .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
-    .tl-hero { position: relative; margin: 2px 0 12px 0; height: 96px; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
+    .tl-hero { position: relative; margin: 2px 0 12px 0; height: 96px; width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; user-select: none; -webkit-user-select: none; }
+    .tl-hero.resizing { border-color: #5ee7ff; box-shadow: 0 0 0 2px rgba(94,231,255,.55), 0 0 28px rgba(94,231,255,.7); }
     .tl-hero-media { position: absolute; inset: 0; }
     .tl-hero-media.swipe-in { animation: tlSwipe .35s cubic-bezier(.2,.8,.2,1); }
     @keyframes tlSwipe { from { transform: translateX(46px); opacity: 0; } to { transform: none; opacity: 1; } }
