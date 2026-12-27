@@ -1834,9 +1834,9 @@
             <button type="button" data-sort="size"><span>📏 Size</span><span class="fh-dir"></span></button>
           </div>
         </div>
+        <div id="filterChips" class="filter-chips"></div>
       </div>
     </div>
-    <div id="filterChips" class="filter-chips"></div>
     <div id="filterGrid" class="filter-grid"></div>
     <div id="allInfoPop" class="all-info-pop" hidden>
       <div class="aip-card">
@@ -10160,6 +10160,9 @@
     .filter-view .filter-head .fh-top .fg-title { flex: 1; min-width: 0; }
     .filter-view .filter-head .fh-top .fh-info { width: 26px !important; height: 26px !important; min-width: 26px !important; font-size: 12px !important; margin-left: 4px; }
     .filter-view .filter-head .fh-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid rgba(231,193,90,.4); border-radius: 14px; background: rgba(231,193,90,.05); }
+    .filter-view .filter-head .fh-bar { flex-wrap: wrap; }
+    .filter-view .filter-head .fh-bar .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; width: 100%; }
+    .filter-view .filter-head .fh-bar .filter-chips > * { margin: 0; }
     .filter-view .filter-head .fh-bar .fh-folder { max-width: none; min-width: 36px; font-size: 1rem; padding: 0 9px; }
     .filter-view .filter-head .fh-folder.on { background: rgba(94,231,255,.18); border-color: #5ee7ff; color: #5ee7ff; }
     /* Visible hint on each timeline year: double-tap enters it */
