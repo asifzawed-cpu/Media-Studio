@@ -3680,6 +3680,7 @@
       hideFilterProgress();
       const grid = $('filterGrid');
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
+      freeVideosIn(grid);
       grid.innerHTML = '';
       if (type === 'doc' && !documentsGranted()) {
         grid.innerHTML = '<div class="filter-empty">Documents need "All files" access. Allow it in Settings, then try again.</div>';
@@ -3866,17 +3867,19 @@
           img.onerror = () => { clearTimeout(t); res(''); };
           img.src = it.url;
         } else {
-          const v = document.createElement('video');
-          v.muted = true; v.preload = 'auto'; v.playsInline = true;
-          const t = setTimeout(() => fin(''), 20000);
-          const fin = d => { clearTimeout(t); v.removeAttribute('src'); try { v.load(); } catch (e) {} res(d); };
-          v.onloadedmetadata = () => { try { v.currentTime = Math.min(1, (v.duration || 1) / 2); } catch (e) { fin(''); } };
-          v.onseeked = () => { try { fin(draw(v, v.videoWidth, v.videoHeight)); } catch (e) { fin(''); } };
-          v.onerror = () => fin('');
-          v.src = it.url;
+          // Video frame: grabbed natively, so no page video decoder is opened for previews (those piled up and crashed)
+          let d = '';
+          try {
+            const b = window.AndroidDirectStorage;
+            if (b && b.videoThumb) d = b.videoThumb(it.path || '', it.url || it.contentUri || '') || '';
+          } catch (e) { d = ''; }
+          res(d);
         }
       });
     }
+    // A page video element is released (decoder given back) before it is dropped
+    function freeVideo(v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+    function freeVideosIn(el) { if (el) el.querySelectorAll('video').forEach(freeVideo); }
     // One picture at a time, so the phone never decodes many full photos at once
     function queueThumb(it, kind, cb) {
       const key = 'v1:' + (it.path || it.url);
@@ -4019,7 +4022,7 @@
         card.type = 'button';
         card.className = 'filter-tile filter-folder-card';
         card.title = name;
-        card.appendChild(filterThumb(type, arr[0], ci < 12));   // latest file of the folder is the preview; videos loop for the first 12 only
+        card.appendChild(filterThumb(type, arr[0], ci < 4));   // latest file of the folder is the preview; videos loop for the first 4 only
         card.appendChild(filterTxt('📁 ' + name, arr.length + ' ' + (arr.length === 1 ? noun[0] : noun[1]) + (total ? ' · ' + fmtBytes(total) : ''), ''));
         card.onclick = () => { state.typeFolder = name; renderFilterGrid(state.filterLast.list, type); };
         grid.appendChild(card);
@@ -4067,6 +4070,7 @@
       syncFilterTools();
       filterViewShape();
       const grid = $('filterGrid');
+      freeVideosIn(grid);   // give back the decoders of the tiles being replaced
       grid.className = 'filter-grid' + ((type === 'doc' || type === 'audio' || type === 'file' || state.viewMode === 'details') ? ' as-list' : '');
       if (!isAll) $('filterTitle').textContent = FILTER_LABEL[type] + ' · ' + (state.typeFolder || 'folders');
       if (!isAll && state.timeline) { renderTimeline(list, type); return; }
@@ -4178,13 +4182,14 @@
     function closePop() {
       const p = $('tlPop');
       state.pop = false;
-      if (p) { p.hidden = true; p.querySelector('.tl-pop-body').innerHTML = ''; }
+      if (p) { p.hidden = true; const body = p.querySelector('.tl-pop-body'); freeVideosIn(body); body.innerHTML = ''; }
     }
     function showPop(it, idx) {
       if (!it) return;
       const p = ensurePop();
       p.hidden = false; state.pop = true;
       const body = p.querySelector('.tl-pop-body');
+      freeVideosIn(body);
       body.innerHTML = '';
       p.querySelector('.tl-pop-name').textContent = it.name || '';
       if (it.type === 'video') {
@@ -4221,7 +4226,7 @@
       next.className = 'tl-hero-media swipe-in';
       next.appendChild(filterThumb(type, pick, isLive));
       const old = h.querySelector('.tl-hero-media');
-      if (old) old.replaceWith(next); else h.prepend(next);
+      if (old) { freeVideosIn(old); old.replaceWith(next); } else h.prepend(next);
       h.querySelector('.tl-hero-cap').textContent = (isLive ? '● LIVE · 3 s loop · ' : 'Now · ') + pick.name;
     }
     // While scrolling, the strip shows the file at the top of the list (inside its folder when one is chosen)
@@ -4290,8 +4295,8 @@
       });
       const shown = [];
       const sumOf = arr => { const b = arr.reduce((s, x) => s + (x.sizeBytes || 0), 0); return arr.length + (arr.length === 1 ? ' file' : ' files') + (b ? ' · ' + fmtBytes(b) : ''); };
-      // Previews: the newest file of each row. Videos loop live for 3 s (at most 12 on screen at once).
-      let liveLeft = 12;
+      // Previews: the newest file of each row. Videos loop live for 3 s (at most 4 on screen at once).
+      let liveLeft = 4;
       const newestOf = arr => arr.reduce((a, b) => ((b.dateMs || 0) > (a.dateMs || 0) ? b : a), arr[0]);
       const previewOf = arr => {
         const w = document.createElement('div');

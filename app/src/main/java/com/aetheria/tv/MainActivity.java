@@ -179,6 +179,13 @@ public class MainActivity extends Activity {
                         + "Media Studio Pro could not load its page.<br><br>" + description + "</body>",
                         "text/html", "utf-8");
             }
+
+            // If the page's renderer is killed (out of memory), reload the page instead of closing the whole app (Android 8+)
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                view.loadUrl("file:///android_asset/index.html");
+                return true;
+            }
         });
         webView.setWebChromeClient(dialogs());
 
@@ -3891,6 +3898,36 @@ public static class StorageBridge {
     @JavascriptInterface
     public String getCachedBrowseJson() {
         return browseJson;
+    }
+
+    // One small frame of a video, grabbed natively (MediaMetadataRetriever), so the page never
+    // opens a video decoder just to make a preview. Returns a JPEG data URL, or "" when none.
+    @JavascriptInterface
+    public String videoThumb(String path, String uri) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        Bitmap bmp = null, out = null;
+        try {
+            if (path != null && !path.isEmpty() && new java.io.File(path).exists()) r.setDataSource(path);
+            else if (uri != null && !uri.isEmpty()) r.setDataSource(activity, Uri.parse(uri));
+            else return "";
+            bmp = r.getFrameAtTime(1000000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (bmp == null) bmp = r.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            if (bmp == null) return "";
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            float sc = Math.min(1f, 360f / Math.max(1, Math.max(w, h)));
+            out = sc < 1f
+                    ? Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc)), true)
+                    : bmp;
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            out.compress(Bitmap.CompressFormat.JPEG, 72, bos);
+            return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            if (out != null && out != bmp) out.recycle();
+            if (bmp != null) bmp.recycle();
+            try { r.release(); } catch (Throwable ignored) { }
+        }
     }
 
     @JavascriptInterface
