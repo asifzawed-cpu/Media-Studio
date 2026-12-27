@@ -4635,8 +4635,7 @@
         closeFilterView(true);
         state.docReturn = 'filter';
         openDoc(it);
-        // Tap = read it with voice: start the viewer's read-aloud once the text is shown
-        setTimeout(() => { const rb = document.querySelector('#docModal [data-act="speak"]'); if (rb) rb.click(); }, 2000);
+        // A tap opens the document as it is; read-aloud starts only when the person presses its 🔊 button in the viewer
         return;
       }
       if (it && it.type === 'audio') {
