@@ -10022,6 +10022,9 @@
     .tl-marker { position: absolute; right: -6px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 12px #5ee7ff, 0 0 30px rgba(94,231,255,.7); transition: top .55s cubic-bezier(.2,.8,.2,1); animation: tlPulse 1.6s ease-in-out infinite; }
     .tl-prev { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; margin-right: 10px; background: #060e18; border: 1px solid rgba(94,231,255,.25); }
     .tl-prev .filter-media, .tl-hero .filter-media { width: 100%; height: 100%; object-fit: cover; display: block; }
+    /* The latest preview shows the whole picture (no cropping); the empty space is black */
+    .tl-hero .filter-media { object-fit: contain !important; height: 100% !important; width: 100% !important; background: #000; }
+    .tl-hero .filter-thumbbox { background: #000; }
     /* Picture boxes in the strip and row previews fill the strip (they are square only in the grid) */
     .tl-prev .filter-thumbbox, .tl-hero .filter-thumbbox { width: 100%; height: 100%; aspect-ratio: auto; }
     .tl-prev .filter-thumbbox .filter-ico, .tl-hero .filter-thumbbox .filter-ico { height: 100%; }
@@ -10095,7 +10098,17 @@
     .fh-btn.on { background: rgba(231,193,90,.22); }
     .fh-view { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: 0 0 auto; }
     .fh-sort-wrap { position: relative; }
-    .fh-folder { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; padding: 0 8px; }
+    /* Header in the timeline: the title shrinks, and the folder drop-down and sort sit together at the right as small matching pills */
+    .filter-view .filter-head .fg-title { font-size: 1rem; }
+    .filter-view .filter-head .fh-view { gap: 6px; flex: 0 0 auto; }
+    .filter-view .filter-head .fh-info { height: 36px; min-width: 36px; font-size: 16px; }
+    .filter-view .filter-head .fh-folder, .filter-view .filter-head #filterSortBtn {
+      height: 36px; min-width: 36px; border: 1px solid rgba(231,193,90,.45); border-radius: 12px; background: rgba(231,193,90,.08); font-size: .8rem; font-weight: 600;
+    }
+    .filter-view .filter-head .fh-folder { max-width: 104px; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filter-view .filter-head #filterSortBtn { padding: 0 9px; font-size: 1rem; }
+    /* Keep the last file of a list fully in view above the phone's bottom bar */
+    .filter-view .filter-grid { padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
     #filterFolderPanel button { display: flex; justify-content: space-between; gap: 10px; text-align: left; }
     #filterFolderPanel button.on { color: #5ee7ff; }
     .filter-view .filter-head { position: relative; z-index: 40; }
