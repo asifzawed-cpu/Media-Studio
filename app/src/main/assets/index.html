@@ -1816,6 +1816,10 @@
       <strong id="filterTitle" class="fg-title">Filter</strong>
       <div class="fh-view">
         <button id="filterInfoBtn" class="fh-btn fh-info" type="button" aria-label="Instructions" title="Instructions">i</button>
+        <div class="fh-sort-wrap" id="filterFolderWrap" hidden>
+          <button id="filterFolderBtn" class="fh-btn fh-folder" type="button" aria-label="Choose folder" title="Folder">All ▾</button>
+          <div id="filterFolderPanel" class="fh-sort-panel" hidden></div>
+        </div>
         <div class="fh-sort-wrap" id="filterSortWrap">
           <button id="filterSortBtn" class="fh-btn fh-icon" type="button" aria-label="Sort and view" title="Sort and view">⇅</button>
           <div id="filterSortPanel" class="fh-sort-panel" hidden>
@@ -3625,6 +3629,40 @@
       });
     }
     $('filterSortBtn').onclick = e => { e.stopPropagation(); syncSortPanel(); $('filterSortPanel').hidden = !$('filterSortPanel').hidden; };
+    $('filterFolderBtn').onclick = e => { e.stopPropagation(); $('filterSortPanel').hidden = true; $('filterFolderPanel').hidden = !$('filterFolderPanel').hidden; };
+    // Header folder drop-down (timeline only): picks one folder for the whole timeline, or All folders
+    function syncFolderPick() {
+      const show = !!state.timeline && !!state.filterChip && state.filterChip !== 'all';
+      $('filterFolderWrap').hidden = !show;
+      if (!show) { $('filterFolderPanel').hidden = true; return; }
+      $('filterFolderBtn').textContent = (state.tlFolder || 'All folders') + ' ▾';
+    }
+    function buildFolderPick(list, type) {
+      const panel = $('filterFolderPanel');
+      const groups = new Map();
+      list.forEach(it => { if (it.type !== type) return; const k = it.folderName || 'Storage'; groups.set(k, (groups.get(k) || 0) + 1); });
+      const total = [...groups.values()].reduce((a, b) => a + b, 0);
+      panel.innerHTML = '';
+      const add = (label, key, n) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.folder = key;
+        if ((state.tlFolder || '') === key) b.classList.add('on');
+        const s1 = document.createElement('span'); s1.textContent = label;
+        const s2 = document.createElement('span'); s2.className = 'fh-dir'; s2.textContent = String(n);
+        b.append(s1, s2);
+        panel.appendChild(b);
+      };
+      add('All folders', '', total);
+      [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(k => add(k, k, groups.get(k)));
+      panel.onclick = e => {
+        const b = e.target.closest('[data-folder]');
+        if (!b) return;
+        e.stopPropagation();
+        state.tlFolder = b.dataset.folder || '';
+        panel.hidden = true;
+        renderFilterGrid(state.filterLast.list, state.filterLast.type);
+      };
+    }
     document.querySelectorAll('#filterSortPanel button[data-sort]').forEach(b => b.onclick = e => {
       e.stopPropagation();
       const key = b.dataset.sort;
@@ -3634,6 +3672,7 @@
       refreshFilterGrid();
     });
     document.addEventListener('click', e => { if (!$('filterSortWrap').contains(e.target)) $('filterSortPanel').hidden = true; });
+    document.addEventListener('click', e => { if (!$('filterFolderWrap').contains(e.target)) $('filterFolderPanel').hidden = true; });
     // Sort: date (newest first), name (A–Z) or size (largest first); folder groups stay in order when grouped
     function sortFilterList(arr, grouped) {
       const asc = { date: (a, b) => (a.dateMs || 0) - (b.dateMs || 0), name: (a, b) => (a.name || '').localeCompare(b.name || ''), size: (a, b) => (a.sizeBytes || 0) - (b.sizeBytes || 0) }[state.filterSort || 'date'];
@@ -3674,6 +3713,7 @@
       $('filterTitle').textContent = 'All folders · ' + FILTER_LABEL[type];
       state.filterAllList = null;
       state.typeFolder = null;
+      state.tlFolder = '';
       state.timeline = false;
       state.filterChip = type;
       renderFilterChips(type);
@@ -4087,6 +4127,7 @@
       const all = sortFilterList(list.filter(it => (isAll || it.type === type) && (isAll || !state.typeFolder || it.folderName === state.typeFolder)), isAll);
       state.filterLast = { list, type };
       if (!(state.timeline && !isAll)) setRail(false);
+      if (!(state.timeline && !isAll)) { $('filterFolderWrap').hidden = true; $('filterFolderPanel').hidden = true; }
       syncFilterTools();
       filterViewShape();
       const grid = $('filterGrid');
@@ -4331,8 +4372,12 @@
         const x = new Date(it.dateMs);
         return [String(x.getFullYear()), String(x.getMonth() + 1).padStart(2, '0'), String(x.getDate()).padStart(2, '0')];
       };
-      const items = list.filter(it => it.type === type).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      // The folder chosen in the header drop-down (if it is still in this list) limits the timeline
+      if (state.tlFolder && !list.some(it => it.type === type && (it.folderName || 'Storage') === state.tlFolder)) state.tlFolder = '';
+      const items = list.filter(it => it.type === type && (!state.tlFolder || (it.folderName || 'Storage') === state.tlFolder)).sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
       $('filterTitle').textContent = FILTER_LABEL[type] + ' · Timeline';
+      buildFolderPick(list, type);
+      syncFolderPick();
       grid.innerHTML = '';
       state.filterItems = [];
       if (!items.length) { grid.innerHTML = `<div class="filter-empty">No ${FILTER_LABEL[type].toLowerCase()} found.</div>`; return; }
@@ -4476,8 +4521,8 @@
           b.dataset.folder = key; b.textContent = label + ' · ' + n;
           wrap.appendChild(b);
         };
-        add('All', '', arr.length, true);
-        [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(k => add(k, k, groups.get(k).length, false));
+        add('All', '', arr.length, !state.tlFolder);
+        [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(k => add(k, k, groups.get(k).length, k === state.tlFolder));
         wrap.onclick = e => {
           const b = e.target.closest('[data-folder]');
           if (!b) return;
@@ -4514,7 +4559,9 @@
         strip.className = 'tl-strip';
         strip.appendChild(folderChips(yArr));
         grid.appendChild(strip);
-        grid.appendChild(hero(yArr, y));
+        const heroEl = hero(yArr, y);
+        heroEl.dataset.folder = state.tlFolder || '';   // the header folder limits the preview too
+        grid.appendChild(heroEl);
         // Chunked: the next files are added as the list is scrolled (a full year can hold thousands)
         appendTilesChunked(grid, yearEntries(yArr, mode), e => e.m ? markerEl(e.m) : fileTile(e.it, type, e.idx, false));
       });
@@ -10077,6 +10124,9 @@
     .fh-btn.on { background: rgba(231,193,90,.22); }
     .fh-view { display: flex; align-items: center; gap: 2px; margin-left: auto; flex: 0 0 auto; }
     .fh-sort-wrap { position: relative; }
+    .fh-folder { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; padding: 0 8px; }
+    #filterFolderPanel button { display: flex; justify-content: space-between; gap: 10px; text-align: left; }
+    #filterFolderPanel button.on { color: #5ee7ff; }
     .filter-view .filter-head { position: relative; z-index: 40; }
     .fh-view-row { display: flex; gap: 6px; padding: 2px 2px 6px; border-bottom: 1px solid rgba(var(--accent-rgb), .25); margin-bottom: 4px; }
     .fh-view-row button { flex: 1; padding: 8px 6px; border: 1px solid rgba(var(--accent-rgb), .35); border-radius: 10px; background: transparent; color: #e6f2ff; font-size: .9rem; }
