@@ -3816,7 +3816,9 @@
 
     function renderFilterChips(current) {
       const types = [['all', 'All'], ['video', 'Video'], ['image', 'Photos'], ['doc', 'Documents'], ['audio', 'Audio'], ['file', 'Other']];
-      $('filterChips').innerHTML = types.map(([k, l]) => `<button type="button" class="${k === current ? 'active' : ''}" data-chip="${k}">${l}</button>`).join('');
+      // Icon-only chips inside the header box; the name stays as the tooltip and screen-reader label
+      const icons = { all: '⊞', video: '🎬', image: '🖼', doc: '📄', audio: '🎵', file: '📦' };
+      $('filterChips').innerHTML = types.map(([k, l]) => `<button type="button" class="${k === current ? 'active' : ''}" data-chip="${k}" title="${l}" aria-label="${l}">${icons[k]}</button>`).join('');
     }
     // One tap: that type's folders. Second tap on the same type (not All): its files by year, month and day. Tap again: folders.
     $('filterChips').addEventListener('click', e => {
@@ -10163,6 +10165,8 @@
     .filter-view .filter-head .fh-bar { flex-wrap: wrap; }
     .filter-view .filter-head .fh-bar .filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; width: 100%; }
     .filter-view .filter-head .fh-bar .filter-chips > * { margin: 0; }
+    .filter-view .filter-head .fh-bar .filter-chips button { width: 36px; height: 36px; min-width: 36px; padding: 0; border-radius: 12px; border: 1px solid rgba(231,193,90,.45); background: rgba(231,193,90,.08); font-size: 17px; line-height: 1; }
+    .filter-view .filter-head .fh-bar .filter-chips button.active { border-color: #5ee7ff; background: rgba(94,231,255,.18); box-shadow: 0 0 10px rgba(94,231,255,.35); }
     .filter-view .filter-head .fh-bar .fh-folder { max-width: none; min-width: 36px; font-size: 1rem; padding: 0 9px; }
     .filter-view .filter-head .fh-folder.on { background: rgba(94,231,255,.18); border-color: #5ee7ff; color: #5ee7ff; }
     /* Visible hint on each timeline year: double-tap enters it */
