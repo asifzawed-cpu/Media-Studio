@@ -3974,8 +3974,10 @@
     // A rail on the right shows where we are: future at the top, past at the bottom.
     const TL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const TL_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    // Year / month / day rows: newest first, or oldest first when the menu sorts by date ascending; "No date" last
     function tlSortKeys(keys) {
-      return [...keys].sort((a, b) => a.startsWith('?') ? 1 : b.startsWith('?') ? -1 : b.localeCompare(a));
+      const asc = (state.filterSort || 'date') === 'date' && state.filterDesc === false;
+      return [...keys].sort((a, b) => a.startsWith('?') ? 1 : b.startsWith('?') ? -1 : asc ? a.localeCompare(b) : b.localeCompare(a));
     }
     function ensureRail() {
       let r = $('tlRail');
@@ -4104,7 +4106,8 @@
         grid.appendChild(bar);
         return cur;
       };
-      const sortDesc = arr => arr.sort((a, b) => (b.dateMs || 0) - (a.dateMs || 0));
+      // Files inside every level follow the sort menu (date, name or size, and its direction)
+      const sortDesc = arr => sortFilterList(arr, false);
       // Day rows of one month (each day opens to its files)
       const dayRows = (mk, dm, mLabel, y) => {
         tlSortKeys(dm.keys()).forEach(dk => {
@@ -4113,7 +4116,7 @@
           const dOpen = open.has(dKey);
           let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
           if (dk !== '?') {
-            const wd = TL_DAYS[new Date(arr[0].dateMs).getDay()];
+            const wd = TL_DAYS[new Date(Math.max(...arr.map(x => x.dateMs || 0))).getDay()];
             dLabel = 'Day ' + (+dk) + ' · ' + wd;
             full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
           }
