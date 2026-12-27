@@ -3418,11 +3418,14 @@
       const b = window.AndroidDirectStorage;
       if (!b) return;
       if (state.aggCollect) {
+        let d = {};
+        try { d = JSON.parse(b.getCachedBrowseJson() || '{}'); } catch (e) { d = {}; }
+        // Only the answer for the folder being read counts. A late answer for a folder that timed out
+        // is ignored, so its files are not filed under the next folder's name.
+        const norm = s => String(s || '').replace(/\/+$/, '');
+        if (norm(state.aggExpect) && norm(d.path) !== norm(state.aggExpect)) return;
         const cb = state.aggCollect; state.aggCollect = null;
-        let files = [];
-        let subs = [];
-        try { const d = JSON.parse(b.getCachedBrowseJson() || '{}'); files = (d.files || []).map(mapStorageItem); subs = d.folders || []; } catch (e) { files = []; subs = []; }
-        cb(files, subs);
+        cb((d.files || []).map(mapStorageItem), d.folders || []);
         return;
       }
       try {
@@ -3744,7 +3747,7 @@
         if (gen !== state.filterGen) return;
         if (paintTimer) { clearTimeout(paintTimer); paintTimer = null; }
         hideFilterProgress();
-        state.aggCollect = null; state.filterAllList = out;
+        state.aggCollect = null; state.aggExpect = null; state.filterAllList = out;
         keepScroll(() => renderFilterGrid(out, type));
       };
       const step = () => {
@@ -3764,8 +3767,18 @@
           step();
         };
         state.aggCollect = finish;
-        timer = setTimeout(() => finish([], []), 4000);   // skip a folder that does not answer
-        try { window.AndroidDirectStorage.browseFolderAsync(f.id); } catch (e) { finish([], []); }
+        state.aggExpect = f.id || '';
+        // A big folder can take a while. If it does not answer, it is read again later (twice at most),
+        // instead of being dropped with its subfolders (that is how Camera went missing).
+        timer = setTimeout(() => {
+          if (done || gen !== state.filterGen) return;
+          done = true;
+          state.aggCollect = null;
+          f.tries = (f.tries || 0) + 1;
+          if (f.tries < 3) queue.push(f);
+          step();
+        }, 15000);
+        try { window.AndroidDirectStorage.browseFolderAsync(f.id); } catch (e) { done = true; clearTimeout(timer); state.aggCollect = null; f.tries = (f.tries || 0) + 1; if (f.tries < 3) queue.push(f); step(); }
       };
       step();
     }
