@@ -3793,7 +3793,32 @@
       return (x >= 10 || i === 0 ? Math.round(x) : x.toFixed(1)) + ' ' + u[i];
     }
     // Preview on the tile: image thumb, the latest video as a 3 s loop (live), or a type icon
+    // Documents: the first lines of text files (read in a small range, no sound); other documents show their name
+    const docSnips = new Map();
+    function docSnippetEl(it) {
+      const box = document.createElement('div');
+      box.className = 'filter-docprev';
+      box.innerHTML = '<div class="dp-ico">📄</div><div class="dp-name"></div>';
+      box.querySelector('.dp-name').textContent = it.name || '';
+      const ext = (docExt(it) || '').toLowerCase();
+      const textLike = ['txt', 'md', 'csv', 'json', 'html', 'htm', 'xml', 'log'].includes(ext);
+      const show = sn => {
+        if (!sn) return;
+        const d = document.createElement('div'); d.className = 'dp-snip'; d.textContent = sn; box.appendChild(d);
+      };
+      if (!textLike || !it.url) return box;
+      const key = it.path || it.url;
+      if (docSnips.has(key)) { show(docSnips.get(key)); return box; }
+      try {
+        fetch(it.url, { headers: { Range: 'bytes=0-1023' } }).then(r => r.text()).then(t => {
+          const sn = t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+          docSnips.set(key, sn); show(sn);
+        }).catch(() => docSnips.set(key, ''));
+      } catch (e) { docSnips.set(key, ''); }
+      return box;
+    }
     function filterThumb(kind, it, live) {
+      if (kind === 'doc') return docSnippetEl(it);
       if (kind === 'image') {
         const img = document.createElement('img');
         img.className = 'filter-media'; img.src = it.thumb || it.url; img.alt = ''; img.draggable = false; img.loading = 'lazy'; img.decoding = 'async';
@@ -3859,7 +3884,7 @@
       tile.type = 'button'; tile.className = 'filter-tile'; tile.title = it.name;
       tile.appendChild(filterThumb(kind, it, live));
       const when = it.dateMs ? new Date(it.dateMs).toLocaleDateString() + (state.timeline ? ' · ' + new Date(it.dateMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') : '';
-      const sub = [it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), when].filter(Boolean).join(' · ');
+      const sub = [state.timeline ? '' : it.folderName, it.sizeFormatted || fmtBytes(it.sizeBytes), when].filter(Boolean).join(' · ');
       tile.appendChild(filterTxt(it.name, sub, 'filter-sub'));
       tile.onclick = () => { if (tile.dataset.held === '1') { tile.dataset.held = ''; return; } if (state.filterSelectActive) { toggleFilterSelect(idx); return; } openFilterItem(idx); };
       attachFilterHold(tile, idx);
@@ -4116,7 +4141,7 @@
         return b;
       };
       const fileRow = it => { const idx = shown.length; shown.push(it); grid.appendChild(fileTile(it, type, idx, false)); };
-      // A split bar under an opened row: All files, or divide by month / by day (each choice is remembered per row)
+      // The All / By month / By day bar sits directly under an opened year
       const splitBar = (key, modes) => {
         const cur = state.tlSplit.get(key) || 'all';
         const bar = document.createElement('div');
@@ -4131,10 +4156,26 @@
         grid.appendChild(bar);
         return cur;
       };
-      // Files inside every level follow the sort menu (date, name or size, and its direction)
       const sortDesc = arr => sortFilterList(arr, false);
-      // Day rows of one month (each day opens to its files)
-      const dayRows = (mk, dm, mLabel, y) => {
+      const dayTitle = it => { if (!it.dateMs) return 'No date'; const x = new Date(it.dateMs); return TL_DAYS[x.getDay()] + ' ' + x.getDate() + ' ' + TL_MONTHS[x.getMonth()] + ' ' + x.getFullYear(); };
+      // Files of a list, with a day line above each day when sorted by date (rows show no folder name)
+      const filesWithDays = arr => {
+        if ((state.filterSort || 'date') !== 'date') { arr.forEach(fileRow); return; }
+        let cur = null;
+        arr.forEach(it => {
+          const k = ymd(it).join('-');
+          if (k !== cur) {
+            cur = k;
+            const ln = document.createElement('div');
+            ln.className = 'tl-dayline';
+            ln.innerHTML = '<span>' + dayTitle(it) + '</span>';
+            grid.appendChild(ln);
+          }
+          fileRow(it);
+        });
+      };
+      // Day rows of one month; in "By day" they sit directly under the year, so they name the month too
+      const dayRows = (mk, dm, mLabel, y, showMonth) => {
         tlSortKeys(dm.keys()).forEach(dk => {
           const arr = sortDesc(dm.get(dk));
           const dKey = mk + '-' + dk;
@@ -4142,11 +4183,11 @@
           let dLabel = 'No date', full = y + ' · ' + mLabel + ' · No date';
           if (dk !== '?') {
             const wd = TL_DAYS[new Date(Math.max(...arr.map(x => x.dateMs || 0))).getDay()];
-            dLabel = 'Day ' + (+dk) + ' · ' + wd;
+            dLabel = (showMonth ? mLabel.slice(0, 3) + ' ' : '') + 'Day ' + (+dk) + ' · ' + wd;
             full = y + ' · ' + mLabel + ' · ' + (+dk) + ' ' + wd;
           }
           grid.appendChild(row(dKey, 2, dLabel, full, '', arr, dOpen));
-          if (dOpen) { grid.appendChild(hero(arr)); arr.forEach(fileRow); }
+          if (dOpen) arr.forEach(fileRow);
         });
       };
       tlSortKeys(tree.keys()).forEach(y => {
@@ -4155,16 +4196,17 @@
         const yOpen = open.has(y);
         grid.appendChild(row(y, 0, y, y, y, yArr, yOpen));
         if (!yOpen) return;
-        const ySplit = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
-        grid.appendChild(hero(yArr));
-        if (ySplit === 'all') { yArr.forEach(fileRow); return; }
-        if (ySplit === 'day') {
+        const mode = splitBar(y, [['all', 'All files'], ['month', 'By month'], ['day', 'By day']]);
+        grid.appendChild(hero(yArr));   // one live preview per opened year
+        if (mode === 'all') { filesWithDays(yArr); return; }
+        if (mode === 'day') {
           tlSortKeys(ym.keys()).forEach(mk => {
             const mm = mk.split('-')[1];
-            dayRows(mk, ym.get(mk), mm === '?' ? 'No date' : TL_MONTHS[+mm - 1], y);
+            dayRows(mk, ym.get(mk), mm === '?' ? 'No date' : TL_MONTHS[+mm - 1], y, true);
           });
           return;
         }
+        // By month: month rows directly under the year; an open month lists its files
         tlSortKeys(ym.keys()).forEach(mk => {
           const dm = ym.get(mk);
           const mArr = sortDesc([...dm.values()].flat());
@@ -4172,11 +4214,7 @@
           const mLabel = mm === '?' ? 'No date' : TL_MONTHS[+mm - 1];
           const mOpen = open.has(mk);
           grid.appendChild(row(mk, 1, mLabel, y + ' · ' + mLabel, mm === '?' ? '—' : TL_MONTHS[+mm - 1].slice(0, 3).toUpperCase(), mArr, mOpen));
-          if (!mOpen) return;
-          const mSplit = splitBar(mk, [['all', 'All files'], ['day', 'By day']]);
-          grid.appendChild(hero(mArr));
-          if (mSplit === 'day') dayRows(mk, dm, mLabel, y);
-          else mArr.forEach(fileRow);
+          if (mOpen) filesWithDays(mArr);
         });
       });
       state.filterItems = shown;
@@ -4192,6 +4230,8 @@
         closeFilterView(true);
         state.docReturn = 'filter';
         openDoc(it);
+        // Tap = read it with voice: start the viewer's read-aloud once the text is shown
+        setTimeout(() => { const rb = document.querySelector('#docModal [data-act="speak"]'); if (rb) rb.click(); }, 2000);
         return;
       }
       if (it && it.type === 'audio') {
@@ -9667,6 +9707,15 @@
     .tl-hero { position: relative; margin: 2px 0 12px 30px; height: 150px; width: min(72%, 320px); border-radius: 14px; overflow: hidden; border: 1px solid rgba(94,231,255,.45); box-shadow: 0 0 18px rgba(94,231,255,.25); background: #050b14; }
     .tl-hero .filter-ico { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
     .tl-hero-cap { position: absolute; left: 8px; right: 8px; bottom: 6px; font: 600 .68rem/1.2 ui-monospace, monospace; color: #5ee7ff; text-shadow: 0 0 6px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tl-dayline { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px 4px; font: 700 .72rem/1 ui-monospace, monospace; letter-spacing: .08em; color: #5ee7ff; text-shadow: 0 0 6px rgba(94,231,255,.7); }
+    .tl-dayline::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #5ee7ff, transparent); }
+    .filter-grid.tl-list > .tl-dayline, .filter-grid.tl-list > .tl-split, .filter-grid.tl-list > .tl-hero { grid-column: 1 / -1; }
+    .filter-docprev { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0a1424; padding: 6px; box-sizing: border-box; }
+    .filter-docprev .dp-ico { font-size: 1.3rem; }
+    .filter-docprev .dp-name { font: 600 .6rem/1.2 ui-monospace, monospace; color: #cdf6ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-docprev .dp-snip { margin-top: 4px; font: .6rem/1.3 ui-monospace, monospace; color: #9cb3d1; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+    .tl-hero .filter-docprev .dp-ico { font-size: 2.2rem; }
+    .tl-hero .filter-docprev .dp-snip { font-size: .8rem; -webkit-line-clamp: 9; }
     .tl-split { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 10px 30px; }
     .tl-split button { border: 1px solid rgba(94,231,255,.35); background: rgba(8,20,36,.6); color: #9cb3d1; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: .78rem; line-height: 1; }
     .tl-split button.on { background: rgba(94,231,255,.18); color: #5ee7ff; border-color: #5ee7ff; box-shadow: 0 0 10px rgba(94,231,255,.4); }
