@@ -3350,7 +3350,7 @@
       if (!r.ok) { showDelToast(r.error || 'Could not paste the folder'); return; }
       folderClip = null;
       showDelToast(clip.mode === 'move' ? `Moved "${clip.name}"` : `Copied "${clip.name}"`);
-      refreshFilesNow();
+      fileActionDone([], { rescan: true });
       browseTo(state.browseId, state.browseName, false);
     }
     // Create video opens the CineFrame Studio page in the app
@@ -6048,13 +6048,42 @@
     // Rescans storage and reloads the folder after a file is created or deleted
     function refreshFilesNow() {
       const b = window.AndroidDirectStorage;
-      if (!b || typeof b.refreshFilesAsync !== 'function') return;
+      if (!b || typeof b.refreshFilesAsync !== 'function') return false;
       b.refreshFilesAsync(state.browseId !== undefined && state.browseId !== null ? String(state.browseId) : '');
+      return true;
+    }
+    // Files changed on disk (delete, move, copy, zip, restore, paste): drop the removed files from every
+    // list in memory, redraw what is on screen, then rescan so folder counts and new files appear at once.
+    let filterReloadPending = false;
+    function fileActionDone(removedPaths, opts) {
+      const gone = new Set((removedPaths || []).filter(Boolean));
+      const keep = arr => (Array.isArray(arr) && gone.size ? arr.filter(it => !(it && gone.has(it.path))) : arr);
+      if (gone.size) {
+        state.filterAllList = keep(state.filterAllList);
+        if (state.filterLast && state.filterLast.list) state.filterLast.list = keep(state.filterLast.list);
+        state.items = keep(state.items);
+        state.folderItems = keep(state.folderItems);
+        if (state.index >= state.items.length) state.index = Math.max(0, state.items.length - 1);
+      }
+      if (opts && opts.rescan) filterReloadPending = true;
+      if (!filterReloadPending && !$('filterView').hidden) refreshFilterGrid();
+      if ($('folderTrayOverlay').classList.contains('open')) renderTrayItems();
+      if (!refreshFilesNow()) { filterReloadPending = false; reloadFilterView(); return; }
+      if (filterReloadPending) setTimeout(() => { if (filterReloadPending) { filterReloadPending = false; reloadFilterView(); } }, 8000);
+    }
+    // Re-scan the open filter view (same folder scope, chip, and timeline on/off) with the fresh disk state
+    function reloadFilterView() {
+      if ($('filterView').hidden || !state.filterChip) return;
+      const wasTimeline = state.timeline, keepOpen = state.allOpen;
+      openFilterAll(state.filterChip);
+      if (keepOpen) state.allOpen = keepOpen;
+      state.timeline = wasTimeline && state.filterChip !== 'all';
     }
     window.onFilesRefreshed = function () {
       try { if (window.onDirectStorageScanned) window.onDirectStorageScanned(); } catch (e) {}
       const tray = $('folderTrayOverlay');
       if (tray && tray.classList.contains('open') && window.onDirectBrowseLoaded) window.onDirectBrowseLoaded();
+      if (filterReloadPending) { filterReloadPending = false; reloadFilterView(); }
     };
     window.onDocJob = function (j) {
       if (j && j.job === 'summary') {
@@ -7487,8 +7516,10 @@
       const payload = t.items.map(it => ({ uri: it.contentUri || '', path: it.path }));
       const r = docCall('transferMedia', JSON.stringify(payload), t.path, t.mode === 'move');
       if (!r.ok) { showDelToast('Not done: ' + (r.error || 'unknown error')); return; }
+      let movedPaths = [];
       if (t.mode === 'move' && r.results) {
         const moved = new Set(t.items.filter((_, i) => r.results[i]).map(it => it.path));
+        movedPaths = [...moved];
         state.items = state.items.filter(it => !moved.has(it.path));
         state.index = Math.min(state.index || 0, Math.max(0, state.items.length - 1));
       }
@@ -7503,7 +7534,7 @@
       renderTrayItems();
       renderStage();
       showDelToast(`${verb} ${r.done}${r.failed ? ', ' + r.failed + ' not done' : ''} → ${folderName}`);
-      refreshFilesNow();
+      fileActionDone(movedPaths, { rescan: true });
     }
 
     $('closeDestModalBtn').onclick = () => $('destFolderModal').classList.remove('open');
@@ -8351,7 +8382,7 @@
       if (!isCustom) {
         if (gone.size) {
           showDelToast(`Moved ${gone.size} file(s) to the Bin`);
-          refreshFilesNow();
+          fileActionDone([...gone].map(it => it.path));
         } else {
           showDelToast('Could not move to the Bin: allow All files access');
         }
@@ -8432,7 +8463,7 @@
         updateTraySelectionBar();
         renderTrayItems();
         showDelToast(`Created ${r.name} (${r.count} item(s))`);
-        refreshFilesNow();
+        fileActionDone([], { rescan: true });
       } else {
         showDelToast(r.error || 'Could not create the ZIP');
       }
@@ -8538,7 +8569,7 @@
           groups = cleanupGroups(files);
           sel = new Set();
           showDelToast(`Moved ${moved.size} file(s) to the Bin`);
-          if (moved.size) refreshFilesNow();
+          if (moved.size) fileActionDone([...moved]);
           paint();
         };
         bar.append(all, del);
@@ -8927,7 +8958,7 @@
       ids.forEach(id => binSel.delete(id));
       showDelToast(n ? `Restored ${n} file(s)` : 'Could not restore: allow All files access');
       renderBin();
-      if (n) refreshFilesNow();
+      if (n) fileActionDone([], { rescan: true });
     }
     async function binDeleteAsk(ids) {
       const items = binItems().filter(i => ids.includes(i.id));
@@ -9773,12 +9804,8 @@
       if (!ok) return;
       const done = moveToBin([it])[0];
       if (!done) { showDelToast('Not deleted: allow All files access'); return; }
-      const without = arr => (Array.isArray(arr) ? arr.filter(x => x !== it) : arr);
-      if (state.filterAllList) state.filterAllList = without(state.filterAllList);
-      if (state.filterLast && state.filterLast.list) state.filterLast.list = without(state.filterLast.list);
-      if (state.items) state.items = without(state.items);
       showDelToast('Moved to the bin');
-      refreshFilterGrid();
+      fileActionDone([it.path]);
     }
     function openFolderHoldMenu(anchor, folder, fromTray) {
       let m = document.getElementById('folderHoldMenu');
@@ -9818,7 +9845,7 @@
       let n = 0;
       try { n = window.AndroidDirectStorage.deleteFolders(JSON.stringify([folder.id])) || 0; } catch (e) { n = 0; }
       showDelToast(n ? 'Folder deleted' : 'Folder not deleted: allow All files access');
-      refreshFilesNow();
+      fileActionDone([], { rescan: true });
       if (state.browseId !== undefined) browseTo(state.browseId, state.browseName, false);
     }
     document.addEventListener('click', e => {
