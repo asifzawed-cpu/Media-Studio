@@ -759,6 +759,30 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           </label>
           <p id="claudeUsage" hidden style="font-size:0.85rem;opacity:.85;margin:6px 0;"></p>
           <p id="claudeNote" hidden style="font-size:0.85rem;opacity:.85;margin:6px 0;">Claude uses an Anthropic API key, which is billed separately from a claude.ai subscription. The key stays on this device.</p>
+          <details id="claudeSteps" hidden style="margin:8px 0;">
+            <summary style="font-weight:700;cursor:pointer;">Connect Claude: steps</summary>
+            <ol style="font-size:0.9rem;line-height:1.5;padding-left:20px;">
+              <li>Open https://platform.claude.com and sign in, or create a free account.</li>
+              <li>Go to <b>API keys</b> and tap <b>Create key</b>. If asked, choose <b>Somewhere else</b>.</li>
+              <li>Name the key and pick how long it lasts. Copy it at once: it is shown only once.</li>
+              <li>Add credits or a payment method under <b>Billing</b>. Requests fail without them.</li>
+              <li>Here, choose <b>Claude</b>, paste the key, set the daily token limit and tap <b>Use this model</b>.</li>
+            </ol>
+          </details>
+          <details id="claudeLearnSteps" hidden style="margin:8px 0;">
+            <summary style="font-weight:700;cursor:pointer;">Learning from Claude: steps</summary>
+            <ol style="font-size:0.9rem;line-height:1.5;padding-left:20px;">
+              <li>Connect Claude first (steps above).</li>
+              <li>Turn on <b>Learn from my Claude chats</b> below and tap <b>Use this model</b>.</li>
+              <li>Ask ASRA as usual. Each answer is kept on this phone, the latest 30 chats.</li>
+              <li>ASRA uses the recent chats when it answers later, so it picks up your wording and habits.</li>
+              <li>To wipe them, tap <b>Clear learned chats</b>. Nothing is sent to the project.</li>
+            </ol>
+          </details>
+          <label class="field" id="claudeLearnWrap" hidden style="flex-direction:row;align-items:center;gap:8px;">
+            <input id="cfgClaudeLearn" type="checkbox" /> Learn from my Claude chats (kept on this phone)
+          </label>
+          <button id="btnClearClaudeChats" type="button" hidden style="margin:4px 0 8px;">Clear learned chats</button>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
           <label class="field">Feedback on ASRA's answers
@@ -1436,6 +1460,18 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       }
     }
 
+    // ----- Claude learning: the latest chats with Claude, kept on this phone when the switch is on -----
+    const CHAT_LOG_KEY = "asra.claudeChats";
+    function chatLogLoad() { try { const v = JSON.parse(localStorage.getItem(CHAT_LOG_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; } }
+    function chatLogAdd(q, a) {
+      const list = chatLogLoad(); list.push({ t: Date.now(), q: String(q).slice(0, 300), a: String(a).slice(0, 400) });
+      try { localStorage.setItem(CHAT_LOG_KEY, JSON.stringify(list.slice(-30))); } catch (_) {}
+    }
+    document.getElementById("btnClearClaudeChats").addEventListener("click", () => {
+      try { localStorage.removeItem(CHAT_LOG_KEY); } catch (_) {}
+      addMsg("jarvis", "Cleared the learned Claude chats.");
+    });
+
     // ----- Claude (Anthropic API) with a daily token limit counted on this phone -----
     // A claude.ai subscription's allowance cannot be read from the app; this counts the tokens that ASRA
     // itself sends and receives with the Anthropic API key you give it, and stops at your daily limit.
@@ -1472,7 +1508,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const mine = (fbNotes() ? "Things the user said to improve: " + fbNotes() + ". " : "")
         + (learned.length ? "Things the user taught you: " + learned.join(" | ") + ". " : "")
         + (autos.length ? "Automations the user saved: " + autos.map((a) => a.name).join(", ") + ". " : "")
-        + ((cfg.customCmds || []).length ? "Custom commands: " + cfg.customCmds.map((c) => c.say + " means " + c.does).join(" | ") + ". " : "");
+        + ((cfg.customCmds || []).length ? "Custom commands: " + cfg.customCmds.map((c) => c.say + " means " + c.does).join(" | ") + ". " : "")
+        + (cfg.claudeLearn && chatLogLoad().length ? "Recent chats with the user (learn their wording): " + chatLogLoad().slice(-10).map((c) => "Q: " + c.q + " A: " + c.a).join(" | ") + ". " : "");
       const system = [
         { type: "text", text: rules + "\n\n" + (window.ASRA_APP_GUIDE || ""), cache_control: { type: "ephemeral" } },
         { type: "text", text: mine || "No notes from the user yet." },
@@ -1493,6 +1530,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
         const u = data.usage || {};
         addClaudeUsage((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0));
+        if (text && cfg.claudeLearn) chatLogAdd(prompt, text);
         return text ? { ok: true, text, model } : { ok: false, error: "Empty answer" };
       } catch (e) {
         return { ok: false, error: e.message || "Network error" };
@@ -1537,6 +1575,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("claudeLimitWrap").hidden = p !== "claude";
       document.getElementById("claudeUsage").hidden = p !== "claude";
       document.getElementById("claudeNote").hidden = p !== "claude";
+      ["claudeSteps", "claudeLearnSteps", "claudeLearnWrap", "btnClearClaudeChats"].forEach((id) => { document.getElementById(id).hidden = p !== "claude"; });
+      document.getElementById("cfgClaudeLearn").checked = !!cfg.claudeLearn;
       document.getElementById("cfgClaudeLimit").value = claudeLimit();
       if (p === "claude") renderClaudeUsage();
       document.getElementById("cfgBaseUrl").value = (cfg.baseUrl) || "";
@@ -1560,6 +1600,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (p === "claude") {
         const lim = parseInt(document.getElementById("cfgClaudeLimit").value, 10);
         cfg.claudeDailyLimit = isFinite(lim) && lim >= 1000 ? lim : 20000;
+        cfg.claudeLearn = document.getElementById("cfgClaudeLearn").checked;
         renderClaudeUsage();
       }
       saveCfg();
