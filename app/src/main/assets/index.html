@@ -2152,10 +2152,7 @@
 
     <!-- Games -->
     <div class="menu-accordion" data-menu="games">
-      <button class="menu-acc-header" type="button">
-        <span>Games</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="Games"></button>
       <div class="menu-acc-body">
         <button class="game-pick" id="openGamesBtn" type="button">🎮 Open games</button>
         <button class="game-pick" id="installOcrBtn" type="button">📥 Install Hindi OCR (scanned PDFs)</button>
@@ -2164,10 +2161,7 @@
 
     <!-- Tray View: tile shape moved here from the tray header -->
     <div class="menu-accordion open" data-menu="tray">
-      <button class="menu-acc-header" type="button">
-        <span>Tray View</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="Tray View"></button>
       <div class="menu-acc-body">
         <div class="field-label">Tile Shape</div>
         <div class="tray-view-row">
@@ -2198,10 +2192,7 @@
     <!-- Video creator: moved here from the Videos and Audio dropdown -->
     <!-- Advanced Gallery Manager: each tool is a dropdown inside the group -->
     <div class="menu-accordion" data-menu="video">
-      <button class="menu-acc-header" type="button">
-        <span>🧰 Advanced Gallery Manager</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="🧰 Advanced Gallery Manager"></button>
       <div class="menu-acc-body adv-list">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="video">🎬 Video Creator <span>›</span></button>
@@ -2238,10 +2229,7 @@
 
     <!-- Menu 1: Visual & 3D Spatial Layout -->
     <div class="menu-accordion" data-menu="1">
-      <button class="menu-acc-header" type="button">
-        <span>1. Visual &amp; 3D Spatial Mode</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="1. Visual &amp; 3D Spatial Mode"></button>
       <div class="menu-acc-body">
         <div class="field-label">Display Mode</div>
         <div class="custom-select" id="csViewMode" data-value="single">
@@ -2281,10 +2269,7 @@
 
     <!-- Menu 2: Screen Zoom & Sizing -->
     <div class="menu-accordion" data-menu="2">
-      <button class="menu-acc-header" type="button">
-        <span>2. Screen Zoom &amp; Fit</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="2. Screen Zoom &amp; Fit"></button>
       <div class="menu-acc-body">
         <div class="field-label"><span>Screen Zoom</span><span id="zoomMenuVal">100%</span></div>
         <input id="zoomSlider" type="range" min="50" max="200" value="100" />
@@ -2298,10 +2283,7 @@
 
     <!-- Menu 3: Motion & Entrance Animations -->
     <div class="menu-accordion" data-menu="3">
-      <button class="menu-acc-header" type="button">
-        <span>3. Motion &amp; Animations</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="3. Motion &amp; Animations"></button>
       <div class="menu-acc-body">
         <div class="field-label">Entrance Transition</div>
         <div class="custom-select" id="csAnim" data-value="random">
@@ -2321,10 +2303,7 @@
 
     <!-- Menu 4: Background Blur & AI Enhance -->
     <div class="menu-accordion" data-menu="4">
-      <button class="menu-acc-header" type="button">
-        <span>4. Transparent Glass &amp; Enhance</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="4. Transparent Glass &amp; Enhance"></button>
       <div class="menu-acc-body">
         <div class="row-btns">
           <button id="glassBtn" type="button">Transparent Glass: ON</button>
@@ -2335,10 +2314,7 @@
 
     <!-- Menu 5: Frame & Neon Borders -->
     <div class="menu-accordion" data-menu="5">
-      <button class="menu-acc-header" type="button">
-        <span>5. Frame &amp; Corner Style</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="5. Frame &amp; Corner Style"></button>
       <div class="menu-acc-body">
         <div class="field-label"><span>Corner Curve</span><span id="radiusVal">16px</span></div>
         <input id="radiusSlider" type="range" min="0" max="60" value="16" />
@@ -2361,10 +2337,7 @@
 
     <!-- Menu 8: File visibility -->
     <div class="menu-accordion" data-menu="8">
-      <button class="menu-acc-header" type="button">
-        <span>8. File Visibility</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="8. File Visibility"></button>
       <div class="menu-acc-body">
         <label class="vis-row"><input id="hideDotChk" type="checkbox" /> Hide "." and "_" files and folders</label>
         <label class="vis-row"><input id="hideEmptyChk" type="checkbox" /> Hide 0-byte files and empty folders</label>
@@ -2373,10 +2346,7 @@
 
     <!-- Menu 6: Floating Words Overlay -->
     <div class="menu-accordion" data-menu="6">
-      <button class="menu-acc-header" type="button">
-        <span>6. Floating Words</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="6. Floating Words"></button>
       <div class="menu-acc-body">
         <div class="field-label">Overlay Text</div>
         <input id="wordsInput" type="text" placeholder="Enter overlay text..." />
@@ -2403,10 +2373,7 @@
 
     <!-- Menu 7: Storage Folders & Friend Pairing Code -->
     <div class="menu-accordion" data-menu="7">
-      <button class="menu-acc-header" type="button">
-        <span>7. Folders &amp; Friend Room Sync</span>
-        <span class="chevron">▼</span>
-      </button>
+      <button class="menu-acc-header" type="button" data-title="7. Folders &amp; Friend Room Sync"></button>
       <div class="menu-acc-body">
         <div class="row-btns">
           <button id="openTrayFromDrawerBtn" type="button">🗂 Open Folder Tray</button>
@@ -2617,6 +2584,12 @@
       $('floatingWords').className = `${$('csWordsPos').dataset.value} ${val}`;
     });
 
+    // Each menu header gets its label and chevron from data-title (the same DOM the headers had before)
+    document.querySelectorAll('.menu-acc-header[data-title]').forEach(h => {
+      const label = document.createElement('span'); label.textContent = h.dataset.title;
+      const chev = document.createElement('span'); chev.className = 'chevron'; chev.textContent = '▼';
+      h.append(label, document.createTextNode(' '), chev);
+    });
     // Auto-hide and adjust the 7 menus
     document.querySelectorAll('.menu-accordion .menu-acc-header').forEach(header => {
       header.addEventListener('click', () => {
