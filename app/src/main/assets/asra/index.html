@@ -740,6 +740,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
               <option value="gemini">Google Gemini (free key)</option>
               <option value="github">GitHub Models (your GitHub token)</option>
               <option value="custom">Other OpenAI-compatible (your URL and key)</option>
+              <option value="claude">Claude (your Anthropic API key, optional)</option>
             </select>
           </label>
           <label class="field">API key or token for this provider
@@ -752,6 +753,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <label class="field" id="cfgUrlWrap" hidden>Endpoint URL (OpenAI-compatible, ends in /chat/completions)
             <input id="cfgBaseUrl" type="text" placeholder="https://your-provider.example/v1/chat/completions" />
           </label>
+          <label class="field" id="claudeLimitWrap" hidden>Daily Claude token limit (counted on this phone)
+            <input id="cfgClaudeLimit" type="number" min="1000" step="1000" placeholder="20000" />
+          </label>
+          <p id="claudeUsage" hidden style="font-size:0.85rem;opacity:.85;margin:6px 0;"></p>
+          <p id="claudeNote" hidden style="font-size:0.85rem;opacity:.85;margin:6px 0;">Claude uses an Anthropic API key, which is billed separately from a claude.ai subscription. The key stays on this device.</p>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
           <label class="field">Feedback on ASRA's answers
@@ -1356,6 +1362,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       gemini: { models: ["gemini-3.5-flash-lite", "gemini-2.5-flash"] },
       github: { models: ["openai/gpt-4o-mini", "openai/gpt-4.1-mini", "meta/Llama-3.3-70B-Instruct"], url: "https://models.github.ai/inference/chat/completions" },
       custom: { models: [] },
+      claude: { models: ["claude-haiku-5-5", "claude-sonnet-5-6"], url: "https://api.anthropic.com/v1/messages" },
     };
     const FB_KEY = "asra.feedback";
     function fbLoad() { try { const v = JSON.parse(localStorage.getItem(FB_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; } }
@@ -1368,6 +1375,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     async function callGemini(prompt, hist) {
       const p = cfg.provider || "gemini";
+      if (p === "claude") return callClaude(prompt, hist);
       if (p !== "gemini") return callOpenAIStyle(p, prompt, hist);
       if (!cfg.apiKey) {
         return {
@@ -1427,6 +1435,58 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       }
     }
 
+    // ----- Claude (Anthropic API) with a daily token limit counted on this phone -----
+    // A claude.ai subscription's allowance cannot be read from the app; this counts the tokens that ASRA
+    // itself sends and receives with the Anthropic API key you give it, and stops at your daily limit.
+    const CLAUDE_USAGE_KEY = "asra.claudeUsage";
+    function localDay() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+    function claudeLimit() { return Math.max(1000, Number(cfg.claudeDailyLimit) || 20000); }
+    function claudeUsedToday() {
+      try {
+        const u = JSON.parse(localStorage.getItem(CLAUDE_USAGE_KEY) || "{}");
+        return u.day === localDay() ? (Number(u.used) || 0) : 0;
+      } catch (_) { return 0; }
+    }
+    function addClaudeUsage(tokens) {
+      try { localStorage.setItem(CLAUDE_USAGE_KEY, JSON.stringify({ day: localDay(), used: claudeUsedToday() + (Number(tokens) || 0) })); } catch (_) {}
+      renderClaudeUsage();
+    }
+    function renderClaudeUsage() {
+      const el = document.getElementById("claudeUsage");
+      if (el) el.textContent = "Used today on this phone: " + claudeUsedToday().toLocaleString() + " of " + claudeLimit().toLocaleString() + " tokens. Resets at midnight.";
+    }
+
+    async function callClaude(prompt, hist) {
+      const key = providerKey("claude");
+      if (!key) return { ok: false, error: "Add your Anthropic API key in the Settings tab" };
+      if (claudeUsedToday() >= claudeLimit()) return { ok: false, error: "Daily Claude token limit reached. It resets at midnight, or raise the limit in Settings." };
+      const model = cfg.model || LLM_PROVIDERS.claude.models[0];
+      // Claude needs the first message to be the user's, so leading assistant lines are dropped
+      const past = hist.slice(-6).map((h) => ({ role: h.role === "model" ? "assistant" : "user", content: h.text }));
+      while (past.length && past[0].role !== "user") past.shift();
+      const messages = [...past, { role: "user", content: prompt }];
+      const system = APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text." + (fbNotes() ? " Things the user said to improve: " + fbNotes() + "." : "");
+      try {
+        const res = await fetch(LLM_PROVIDERS.claude.url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": key,
+            "anthropic-version": "2026-10-21",
+            "anthropic-dangerous-direct-browser-access": "true",
+          },
+          body: JSON.stringify({ model, max_tokens: 280, temperature: 0.65, system, messages }),
+        });
+        if (!res.ok) return { ok: false, error: "HTTP " + res.status + (res.status === 401 ? " (check your API key)" : "") };
+        const data = await res.json();
+        const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+        addClaudeUsage((data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0));
+        return text ? { ok: true, text, model } : { ok: false, error: "Empty answer" };
+      } catch (e) {
+        return { ok: false, error: e.message || "Network error" };
+      }
+    }
+
     // Feedback: kept on this phone; optionally sent as a GitHub issue when the person taps the button
     function renderFbCount() { const el = document.getElementById("fbCount"); if (el) el.textContent = "Saved on this phone: " + fbLoad().length; }
     function addFb(kind) {
@@ -1462,13 +1522,20 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("cfgModel").value = cfg.model || LLM_PROVIDERS[p].models[0] || "";
       document.getElementById("cfgModelList").innerHTML = LLM_PROVIDERS[p].models.map((m) => `<option value="${m}">`).join("");
       document.getElementById("cfgUrlWrap").hidden = p !== "custom";
+      document.getElementById("claudeLimitWrap").hidden = p !== "claude";
+      document.getElementById("claudeUsage").hidden = p !== "claude";
+      document.getElementById("claudeNote").hidden = p !== "claude";
+      document.getElementById("cfgClaudeLimit").value = claudeLimit();
+      if (p === "claude") renderClaudeUsage();
       document.getElementById("cfgBaseUrl").value = (cfg.baseUrl) || "";
       document.getElementById("cfgApiKey").value = providerKey(p);
       document.getElementById("cfgModel").value = cfg.model || LLM_PROVIDERS[p].models[0] || "";
       renderFbCount();
     }
     document.getElementById("cfgProvider").addEventListener("change", (e) => {
-      cfg.provider = e.target.value; fillProvider();
+      cfg.provider = e.target.value;
+      cfg.model = (LLM_PROVIDERS[cfg.provider] && LLM_PROVIDERS[cfg.provider].models[0]) || "";   // a new provider starts on its own first model
+      fillProvider();
     });
     document.getElementById("btnSaveProvider").addEventListener("click", () => {
       const p = document.getElementById("cfgProvider").value;
@@ -1478,6 +1545,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const key = document.getElementById("cfgApiKey").value.trim();
       cfg.keys = cfg.keys || {};
       if (p === "gemini") cfg.apiKey = key; else cfg.keys[p] = key;
+      if (p === "claude") {
+        const lim = parseInt(document.getElementById("cfgClaudeLimit").value, 10);
+        cfg.claudeDailyLimit = isFinite(lim) && lim >= 1000 ? lim : 20000;
+        renderClaudeUsage();
+      }
       saveCfg();
       document.getElementById("cfgModel").value = cfg.model;
       addMsg("jarvis", "Using " + p + " with model " + cfg.model + ".");
