@@ -785,6 +785,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <button id="btnClearClaudeChats" type="button" hidden style="margin:4px 0 8px;">Clear learned chats</button>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
+          <div class="card" id="asraBackupCard" style="margin:10px 0;">
+            <h3>Backup &amp; restore ASRA learning</h3>
+            <p style="font-size:0.85rem;opacity:.85;margin:4px 0 8px;">Saves what ASRA has learned: taught facts, saved Claude chats, automations, custom commands and feedback. API keys are never included. Restoring adds to what is already here, so learning carries on from the backup.</p>
+            <button class="btn-primary" id="btnAsraBackup" type="button">Save learning backup</button>
+            <button id="btnAsraRestore" type="button" style="margin-top:6px;">Restore from a backup file</button>
+            <p id="asraBackupMsg" style="font-size:0.85rem;opacity:.85;margin:6px 0 0;"></p>
+          </div>
           <label class="field">Feedback on ASRA's answers
             <textarea id="fbText" rows="3" placeholder="What should ASRA do better?"></textarea>
           </label>
@@ -1470,6 +1477,60 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     document.getElementById("btnClearClaudeChats").addEventListener("click", () => {
       try { localStorage.removeItem(CHAT_LOG_KEY); } catch (_) {}
       addMsg("jarvis", "Cleared the learned Claude chats.");
+    });
+
+    // ----- Backup and restore of what ASRA has learned (saved through the app's file dialog) -----
+    function asraBackupMsg(t) { const el = document.getElementById("asraBackupMsg"); if (el) el.textContent = t; else addMsg("jarvis", t); }
+    function asraBackupJson() {
+      return JSON.stringify({
+        app: "ASRA", version: 1, savedAt: new Date().toISOString(),
+        taught: taughtLoad(), chats: chatLogLoad(), autos, customCmds: cfg.customCmds || [], feedback: fbLoad(),
+        settings: { claudeLearn: !!cfg.claudeLearn, claudeDailyLimit: cfg.claudeDailyLimit || null, preset: cfg.preset || null },
+      });
+    }
+    function asraRestore(text) {
+      let data = null;
+      try { data = JSON.parse(text || ""); } catch (_) { data = null; }
+      if (!data || data.app !== "ASRA") { asraBackupMsg("That file is not an ASRA learning backup."); return; }
+      const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+      let added = 0;
+      const taught = taughtLoad();
+      (Array.isArray(data.taught) ? data.taught : []).forEach((x) => { if (x && x.text && !taught.some((y) => same(y.text, x.text))) { taught.push({ t: x.t || Date.now(), text: x.text }); added++; } });
+      taughtSave(taught);
+      const chats = chatLogLoad();
+      (Array.isArray(data.chats) ? data.chats : []).forEach((x) => { if (x && x.q && !chats.some((y) => y.t === x.t)) { chats.push(x); added++; } });
+      try { localStorage.setItem(CHAT_LOG_KEY, JSON.stringify(chats.sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-30))); } catch (_) {}
+      (Array.isArray(data.autos) ? data.autos : []).forEach((a) => { if (a && a.name && !autos.some((y) => same(y.name, a.name))) { autos.push(a); added++; } });
+      try { localStorage.setItem(AUTO_KEY, JSON.stringify(autos)); } catch (_) {}
+      cfg.customCmds = Array.isArray(cfg.customCmds) ? cfg.customCmds : [];
+      (Array.isArray(data.customCmds) ? data.customCmds : []).forEach((c) => { if (c && c.say && !cfg.customCmds.some((y) => same(y.say, c.say))) { cfg.customCmds.push(c); added++; } });
+      const fb = fbLoad();
+      (Array.isArray(data.feedback) ? data.feedback : []).forEach((f) => { if (f && !fb.some((y) => y.t === f.t)) { fb.push(f); added++; } });
+      fbSave(fb);
+      if (data.settings) {
+        if (data.settings.claudeLearn !== undefined) cfg.claudeLearn = !!data.settings.claudeLearn;
+        if (data.settings.claudeDailyLimit && !cfg.claudeDailyLimit) cfg.claudeDailyLimit = data.settings.claudeDailyLimit;
+      }
+      saveCfg();
+      renderFbCount();
+      asraBackupMsg("Restored " + added + " item(s). ASRA keeps learning from here.");
+      addMsg("jarvis", "Restored your learning backup: " + added + " new item(s). I will keep learning from here.");
+    }
+    document.getElementById("btnAsraBackup").addEventListener("click", () => {
+      if (window.parent === window) { asraBackupMsg("Backup works in the Android app."); return; }
+      asraBackupMsg("Choose where to save the backup file.");
+      window.parent.postMessage({ src: "jarvis", type: "asra-backup-save", json: asraBackupJson() }, "*");
+    });
+    document.getElementById("btnAsraRestore").addEventListener("click", () => {
+      if (window.parent === window) { asraBackupMsg("Restore works in the Android app."); return; }
+      asraBackupMsg("Pick your ASRA backup file.");
+      window.parent.postMessage({ src: "jarvis", type: "asra-backup-open" }, "*");
+    });
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (!d || d.src !== "host") return;
+      if (d.type === "asra-backup-done") asraBackupMsg(d.ok ? "Backup saved." : "Backup not saved.");
+      if (d.type === "asra-backup-loaded") { if (d.text) asraRestore(d.text); else asraBackupMsg("No file was picked."); }
     });
 
     // ----- Claude (Anthropic API) with a daily token limit counted on this phone -----

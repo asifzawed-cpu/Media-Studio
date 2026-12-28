@@ -2942,6 +2942,17 @@
         if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
         const V = window.AndroidVoice;
         if (d.type === 'avatar') { setAvatar(d.style); return; }
+        // ASRA learning backup: the same save and open dialogs as Advanced > Backup
+        if (d.type === 'asra-backup-save' && window.AndroidDirectStorage && typeof AndroidDirectStorage.backupSave === 'function') {
+          window.onBackupDone = ok => { try { frame.contentWindow.postMessage({ src: 'host', type: 'asra-backup-done', ok: !!ok }, '*'); } catch (_) {} };
+          AndroidDirectStorage.backupSave(String(d.json || ''));
+          return;
+        }
+        if (d.type === 'asra-backup-open' && window.AndroidDirectStorage && typeof AndroidDirectStorage.backupOpen === 'function') {
+          window.onBackupLoaded = text => { try { frame.contentWindow.postMessage({ src: 'host', type: 'asra-backup-loaded', text: text }, '*'); } catch (_) {} };
+          AndroidDirectStorage.backupOpen();
+          return;
+        }
         if (d.type === 'close') { const ov = document.getElementById('jarvisOverlay'); if (ov) ov.hidden = true; return; }
         if (d.type === 'ready') {
           frameReady = true;
