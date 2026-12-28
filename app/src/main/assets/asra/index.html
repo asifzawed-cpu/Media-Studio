@@ -537,6 +537,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
   })();
   </script>
 
+<script src="app-guide.js"></script>
 </head>
 <body>
   <div class="app">
@@ -1460,12 +1461,22 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const key = providerKey("claude");
       if (!key) return { ok: false, error: "Add your Anthropic API key in the Settings tab" };
       if (claudeUsedToday() >= claudeLimit()) return { ok: false, error: "Daily Claude token limit reached. It resets at midnight, or raise the limit in Settings." };
-      const model = cfg.model || LLM_PROVIDERS.claude.models[0];
+      const model = /^claude-/.test(cfg.model || "") ? cfg.model : LLM_PROVIDERS.claude.models[0];   // never send another provider's model name
       // Claude needs the first message to be the user's, so leading assistant lines are dropped
       const past = hist.slice(-6).map((h) => ({ role: h.role === "model" ? "assistant" : "user", content: h.text }));
       while (past.length && past[0].role !== "user") past.shift();
       const messages = [...past, { role: "user", content: prompt }];
-      const system = APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text." + (fbNotes() ? " Things the user said to improve: " + fbNotes() + "." : "");
+      // The app guide is the same every time, so it is cached (cheaper after the first call); the notes change, so they come after it
+      const rules = APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text. Use the app guide for how the app works. If the person asks how to do something in the app, give the exact words or steps to use.";
+      const learned = taughtLoad().slice(-40).map((x) => x.text);
+      const mine = (fbNotes() ? "Things the user said to improve: " + fbNotes() + ". " : "")
+        + (learned.length ? "Things the user taught you: " + learned.join(" | ") + ". " : "")
+        + (autos.length ? "Automations the user saved: " + autos.map((a) => a.name).join(", ") + ". " : "")
+        + ((cfg.customCmds || []).length ? "Custom commands: " + cfg.customCmds.map((c) => c.say + " means " + c.does).join(" | ") + ". " : "");
+      const system = [
+        { type: "text", text: rules + "\n\n" + (window.ASRA_APP_GUIDE || ""), cache_control: { type: "ephemeral" } },
+        { type: "text", text: mine || "No notes from the user yet." },
+      ];
       try {
         const res = await fetch(LLM_PROVIDERS.claude.url, {
           method: "POST",
@@ -1480,7 +1491,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         if (!res.ok) return { ok: false, error: "HTTP " + res.status + (res.status === 401 ? " (check your API key)" : "") };
         const data = await res.json();
         const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-        addClaudeUsage((data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0));
+        const u = data.usage || {};
+        addClaudeUsage((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0));
         return text ? { ok: true, text, model } : { ok: false, error: "Empty answer" };
       } catch (e) {
         return { ok: false, error: e.message || "Network error" };
@@ -1727,11 +1739,32 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (d.type === "run" && d.text) handleSend(d.text);
     });
 
+    // ----- Things ASRA has learned from "remember that ..." (kept on this phone) -----
+    const TAUGHT_KEY = "asra.learned";
+    function taughtLoad() { try { const v = JSON.parse(localStorage.getItem(TAUGHT_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; } }
+    function taughtSave(list) { try { localStorage.setItem(TAUGHT_KEY, JSON.stringify(list.slice(-200))); } catch (_) {} }
+    function rememberCommand(text) {
+      const t = String(text || "").trim().replace(/[.!?]+$/, "");
+      let m;
+      if (/^(what have you learned|what did you learn|show learned)$/i.test(t)) {
+        const l = taughtLoad();
+        return l.length ? "I have learned " + l.length + ":\n" + l.slice(-20).map((x, i) => (i + 1) + ". " + x.text).join("\n") : 'I have not learned anything yet. Say "remember that" and the fact.';
+      }
+      if (/^forget (all )?learned$/i.test(t)) { taughtSave([]); return "I have forgotten everything I learned from you."; }
+      if ((m = t.match(/^(?:please )?(?:remember that|learn that|remember)\s+(.{3,400})$/i))) {
+        const list = taughtLoad(); list.push({ t: Date.now(), text: m[1].trim() }); taughtSave(list);
+        return "Saved. I will remember: " + m[1].trim();
+      }
+      return null;
+    }
+
     async function handleSend(text) {
       let clean = (text || "").trim();
       if (!clean) return;
       document.getElementById("userInput").value = "";
       addMsg("user", clean);
+      const taughtReply = rememberCommand(clean);
+      if (taughtReply) { addMsg("jarvis", taughtReply); return; }
       if (await runCine(clean)) return;
       const autoCmd = automationCommand(clean);
       if (autoCmd) { await autoCmd.run(); return; }
