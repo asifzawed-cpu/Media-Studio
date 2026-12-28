@@ -212,6 +212,14 @@ public class PlayerActivity extends Activity {
     private volatile boolean sharing;
     private final List<String> shareList = new ArrayList<>();
     private TextView shareBtn;
+    private TextView titleText, clockText;   // file name and clock at the top; the clock toggles 12 / 24 hour
+    private final Runnable clockTick = new Runnable() {
+        @Override
+        public void run() {
+            updateClock();
+            handler.postDelayed(this, 15000);
+        }
+    };
     private boolean stickersOn = true, swallowTouch;
     private int stickerSecIdx = 1, eqIdx = 0, soundIdx = 0;
     private static final int[] STICKER_SEC = {3, 5, 10, 0};     // 0 = stay
@@ -324,6 +332,36 @@ public class PlayerActivity extends Activity {
         shareBtn = makeChip("📡", Gravity.TOP | Gravity.END);
         shareBtn.setOnClickListener(v -> toggleShare());
         root.addView(shareBtn);
+
+        // File name (top, between the corner buttons) and the clock under it
+        titleText = new TextView(this);
+        titleText.setText(displayNameOf(mediaUri));
+        titleText.setSingleLine(true);
+        titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleText.setGravity(Gravity.CENTER);
+        titleText.setTextColor(0xFFFFFFFF);
+        titleText.setTextSize(15);
+        titleText.setBackgroundColor(0x99000000);
+        titleText.setPadding(20, 8, 20, 8);
+        FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+        titleLp.setMargins(dp(96), dp(84), dp(96), 0);
+        titleText.setLayoutParams(titleLp);
+        root.addView(titleText);
+
+        clockText = new TextView(this);
+        clockText.setTextColor(0xFFFFFFFF);
+        clockText.setTextSize(15);
+        clockText.setBackgroundColor(0x99000000);
+        clockText.setPadding(20, 6, 20, 6);
+        clockText.setOnClickListener(v -> toggleClockFormat());
+        FrameLayout.LayoutParams clockLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clockLp.setMargins(0, dp(128), 0, 0);
+        clockText.setLayoutParams(clockLp);
+        root.addView(clockText);
+        updateClock();
+        handler.postDelayed(clockTick, 15000);
 
         minBtn = makeChip("⧉", Gravity.TOP | Gravity.END);   // minimize is in the glass bar
         minBtn.setOnClickListener(new View.OnClickListener() {
@@ -558,6 +596,8 @@ public class PlayerActivity extends Activity {
         if (bottomPanel != null) bottomPanel.setVisibility(ui ? View.VISIBLE : View.GONE);
         if (shareBtn != null) shareBtn.setVisibility(ui ? View.VISIBLE : View.GONE);
         lockBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (titleText != null) titleText.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (clockText != null) clockText.setVisibility(show ? View.VISIBLE : View.GONE);
         handler.removeCallbacks(hideChipsRunnable);
         if (show && !menuOpen && player != null && player.isPlaying()) handler.postDelayed(hideChipsRunnable, 5000);
         if (!show && menuOpen) hideMenu();
@@ -566,6 +606,35 @@ public class PlayerActivity extends Activity {
     private void updateCenterButton() {
         if (centerBtn != null) centerBtn.setText(player != null && player.isPlaying() ? "❚❚" : "▶");
         if (dockPlay != null) dockPlay.setText(player != null && player.isPlaying() ? "⏸" : "▶");
+    }
+
+    /** The file's name as the phone shows it (falls back to the last part of the address). */
+    private String displayNameOf(Uri uri) {
+        try (android.database.Cursor c = getContentResolver().query(uri,
+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.isEmpty()) return n;
+            }
+        } catch (Exception ignored) {
+        }
+        String seg = uri == null ? null : uri.getLastPathSegment();
+        return seg == null || seg.isEmpty() ? "Video" : Uri.decode(seg);
+    }
+
+    private boolean clock24() {
+        return getSharedPreferences("aet_player", MODE_PRIVATE).getBoolean("clock24", false);
+    }
+
+    private void updateClock() {
+        if (clockText == null) return;
+        clockText.setText(new java.text.SimpleDateFormat(clock24() ? "HH:mm" : "h:mm a", java.util.Locale.getDefault())
+                .format(new java.util.Date()));
+    }
+
+    private void toggleClockFormat() {
+        getSharedPreferences("aet_player", MODE_PRIVATE).edit().putBoolean("clock24", !clock24()).apply();
+        updateClock();
     }
 
     private TextView makeChip(String text, int gravity) {
@@ -2003,6 +2072,7 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(clockTick);
         stopShare();
         try {
             unregisterReceiver(pipReceiver);
