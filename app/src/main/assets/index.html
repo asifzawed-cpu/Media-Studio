@@ -10365,10 +10365,11 @@
   // Opens a type chip of the All files view (Photos, Video...). That chip opens the timeline.
   window.asraOpenMenuItem = function (title, adv) {
     var hdr = function () { return document.querySelector('.menu-acc-header[data-title="' + title + '"]'); };
-    var h = hdr();
-    if (!h || !h.offsetParent) { var m = document.getElementById('menuBtn'); if (m) m.click(); }
+    var dr = document.getElementById('drawer');
+    if (!dr || !dr.classList.contains('open')) { var m = document.getElementById('menuBtn'); if (m) m.click(); }
     setTimeout(function () {
-      var h2 = hdr(); if (h2) h2.click();
+      var h2 = hdr();
+      if (h2 && !(h2.nextElementSibling && h2.nextElementSibling.offsetHeight > 0)) h2.click();
       if (adv) setTimeout(function () { var it = document.querySelector('[data-adv="' + adv + '"]'); if (it) it.click(); }, 600);
     }, 500);
   };
@@ -10380,10 +10381,11 @@
     };
     if (go()) return;
     // the "All folders" card: the smallest visible element whose text starts with it
-    var row = null;
-    Array.prototype.forEach.call(document.querySelectorAll('button,div,li'), function (e) {
+    // The tile starts with its icon, so match the tile class first, then the text anywhere in it
+    var row = document.querySelector('.fg-all');
+    if (!row) Array.prototype.forEach.call(document.querySelectorAll('button,div,li'), function (e) {
       var t = (e.textContent || '').trim();
-      if (t.indexOf('All folders') !== 0 || e.getBoundingClientRect().height < 8) return;
+      if (t.indexOf('All folders') < 0 || e.getBoundingClientRect().height < 8) return;
       if (!row || t.length < row.textContent.trim().length) row = e;
     });
     if (row) row.click();
