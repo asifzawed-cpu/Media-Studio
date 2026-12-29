@@ -660,6 +660,37 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <label class="field">ASRA does<input id="cbDoes" type="text" placeholder="e.g. check battery" /></label>
           <button class="btn-primary" id="btnAddCmd" type="button">Add command</button>
           <div class="cb-list" id="cbCustomList"></div>
+          <p class="hint" style="margin-top:12px;">Quick templates: tap one to fill both boxes, then tap Add command.</p>
+          <div class="chips" id="cbTemplates">
+            <button class="chip" type="button" data-say="Battery" data-does="Check battery">🔋 Battery</button>
+            <button class="chip" type="button" data-say="Time" data-does="What time is it">⏰ Time</button>
+            <button class="chip" type="button" data-say="Buzz" data-does="Vibrate">📳 Buzz</button>
+            <button class="chip" type="button" data-say="Video time" data-does="Open YouTube">▶️ YouTube</button>
+            <button class="chip" type="button" data-say="Good morning" data-does="run Morning">🌅 Morning run</button>
+          </div>
+          <details style="margin:10px 0;">
+            <summary style="font-weight:700;cursor:pointer;">How to make an automation: steps</summary>
+            <ol class="hint" style="margin:8px 0 0 18px;line-height:1.6;">
+              <li>Say or type “start recording automation Morning”.</li>
+              <li>Give each step one at a time, for example “Check battery” then “What time is it”.</li>
+              <li>Say or type “stop recording”. The steps are saved under that name.</li>
+              <li>Run it with “run Morning”, or add a custom command: When I say “Good morning”, ASRA does “run Morning”.</li>
+            </ol>
+            <p class="hint" style="margin-top:8px;">Tips: matching ignores capitals and the final full stop. Each custom command maps one phrase to one command. Anything on the Not to do list is still refused, even from a custom command.</p>
+          </details>
+          <details style="margin:10px 0;">
+            <summary style="font-weight:700;cursor:pointer;">App map for automations</summary>
+            <ul class="hint" style="margin:8px 0 0 18px;line-height:1.6;">
+              <li><b>Home:</b> folders and files from phone storage. The Bin is hidden and never opened.</li>
+              <li><b>Filter bar:</b> type chips (All, Video, Photos, Documents, Audio, Other) and the Timeline button.</li>
+              <li><b>Folder and file actions:</b> press and hold for move, copy, zip, rename, share or delete. Delete goes to the Bin.</li>
+              <li><b>Player:</b> the ❔ button asks ASRA about the video; share, lock and the file name are on the controls.</li>
+              <li><b>Menu (☰):</b> Advanced Gallery Manager holds Video Creator, storage cleanup, the private locked folder, search, backup and accessibility.</li>
+              <li><b>Stream to TV:</b> shares phone storage on the same Wi-Fi or hotspot.</li>
+              <li><b>ASRA icon:</b> tap for the Ask panel, double tap for chat, triple tap for quick actions.</li>
+              <li><b>Command Base and Settings:</b> keywords, automations, custom commands, Not to do, voice and keys.</li>
+            </ul>
+          </details>
         </div>
         <div class="card">
           <h3>Not to do</h3>
@@ -2080,6 +2111,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       return hit ? hit.does : "";
     }
     document.getElementById("cbAuto").addEventListener("change", (e) => { cfg.autoAction = e.target.checked; saveCfg(); });
+    document.getElementById("cbTemplates").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-say]"); if (!b) return;
+      document.getElementById("cbSay").value = b.dataset.say;
+      document.getElementById("cbDoes").value = b.dataset.does;
+    });
     document.getElementById("btnAddCmd").addEventListener("click", () => {
       const say = document.getElementById("cbSay").value.trim();
       const does = document.getElementById("cbDoes").value.trim();
