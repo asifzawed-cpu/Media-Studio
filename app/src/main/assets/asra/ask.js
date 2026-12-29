@@ -194,18 +194,31 @@
   }
 
   // Runs the safe on-screen steps one after another, keeping the panel open
+  // Layout and menu taps change the screen, so run-all never uses them
+  var NAV_STEP = /^tap (menu|show top bar|minimize top bar|previous|next|fullscreen|back to folder|select folder)$/i;
   function autoRun() {
-    var done = {}, n = 0;
+    var done = {}, n = 0, before = {};
+    screenSteps().forEach(function (t) { before[t] = 1; });
     function step() {
       if (n >= 5) { setStatus("Stopped after 5 steps."); renderSuggestions(); return; }
-      // Run-all always stays safe, whatever the option says
-      var next = screenSteps().filter(function (t) { return !done[t] && !BAD_STEP.test(t); })[0];
+      var next = screenSteps().filter(function (t) { return !done[t] && !BAD_STEP.test(t) && !NAV_STEP.test(t); })[0];
       if (!next) { setStatus("Finished: no more safe steps on this screen."); renderSuggestions(); return; }
       done[next] = 1;
       n += 1;
       runAction(next);
-      setStatus("Step " + n + ": " + next);
-      setTimeout(function () { renderSuggestions(); step(); }, 900);
+      setTimeout(function () {
+        // If the screen changed (a menu or another view opened), stop instead of tapping on
+        var now = screenSteps(), same = now.filter(function (t) { return before[t]; }).length;
+        var total = Object.keys(before).length;
+        if (now.length && total && same / total < 0.5) {
+          setStatus("Screen changed; stopped. Tap Run again for this screen.");
+          renderSuggestions();
+          return;
+        }
+        setStatus("Step " + n + ": " + next);
+        renderSuggestions();
+        step();
+      }, 900);
     }
     step();
   }
