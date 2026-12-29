@@ -1609,6 +1609,14 @@
     .tray-crumbs[hidden] { display:none; }
     .tray-crumbs button { padding:3px 8px; border-radius:8px; font-size:.8rem; }
     .tray-crumbs .cur { color:var(--accent); font-weight:700; }
+    :root { --sel-col: #ff3b4f; }   /* selected files: red by default, changed with the back-swipe colour */
+    /* Bottom piano bar: five 3D keys */
+    #pianoBar { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 335; display: flex; gap: 8px; padding: 8px; border-radius: 18px; background: linear-gradient(180deg, #0f1826, #060b13); border: 1px solid rgba(var(--accent-rgb), .35); box-shadow: 0 -4px 18px rgba(0,0,0,.5); }
+    .piano-key { flex: 1; height: 58px; border: 0; border-radius: 12px; color: #eef6ff; font-size: 20px; cursor: pointer; background: linear-gradient(180deg, #2c3d55, #111b2b); box-shadow: 0 6px 0 #04080e, 0 10px 16px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.22); transition: transform .06s, box-shadow .06s; }
+    .piano-key:active { transform: translateY(4px); box-shadow: 0 2px 0 #04080e, inset 0 3px 8px rgba(0,0,0,.6); }
+    .piano-key.mid { flex: 1.25; background: radial-gradient(circle at 50% 35%, #1e3c55, #0a1420); border: 1px solid rgba(0,240,255,.55); }
+    .piano-key img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; pointer-events: none; }
+    #pianoBar[hidden] { display: none; }
     /* Back-swipe highlight: 50% of the screen height, centred on the edge */
     .edge-hi { position:fixed; top:25%; height:50%; width:0; left:0; opacity:0; pointer-events:none; z-index:9998;
       background:var(--edge-hi-col, #00f0ff); box-shadow:0 0 18px var(--edge-hi-col, #00f0ff);
@@ -2730,6 +2738,8 @@
         if (frameReady) toFrame(msg); else queue.push(msg);
       };
       const openJarvis = () => { loadFrame(); overlay.hidden = false; sendToJarvis({ type: 'control', action: 'tab', tab: 'hud' }); };
+      window.asraBarMic = () => sendToJarvis({ type: 'control', action: 'mic' });
+      window.asraBarOpen = openJarvis;
       const closeJarvis = () => { overlay.hidden = true; };
       if (openBtn) openBtn.addEventListener('click', openJarvis);
       if (closeBtn) closeBtn.addEventListener('click', closeJarvis);
@@ -3382,11 +3392,12 @@
     (function () {
       const ec = $('edgeHiColor');
       let saved = '#00f0ff';
-      try { saved = localStorage.getItem('aeth-edgeHi') || saved; } catch (e) {}
+      try { saved = localStorage.getItem('aeth-edgeHi') || saved; if (localStorage.getItem('aeth-edgeHi')) document.documentElement.style.setProperty('--sel-col', saved); } catch (e) {}
       if (ec) {
         ec.value = saved;
         ec.oninput = e => {
           applyEdgeColor(e.target.value);
+          document.documentElement.style.setProperty('--sel-col', e.target.value);   // selected files use the same colour
           try { localStorage.setItem('aeth-edgeHi', e.target.value); } catch (err) {}
         };
       }
@@ -10289,7 +10300,7 @@
     @keyframes tlPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
     @media (prefers-reduced-motion: reduce) { .tl-scan, .tl-marker, .tl-tick { animation: none; } }
 
-    .filter-view .filter-tile.sel { border-color: #00ff88 !important; box-shadow: 0 0 14px rgba(0,255,136,.55); }
+    .filter-view .filter-tile.sel { border-color: var(--sel-col) !important; box-shadow: 0 0 14px var(--sel-col); }
     .aip-card { width: min(92vw, 420px); padding: 18px 20px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03) 45%, rgba(0,0,0,.25)), rgba(12,20,40,.92); border: 1px solid rgba(231,193,90,.6); box-shadow: 0 0 0 1px rgba(231,193,90,.25), 0 16px 40px rgba(0,0,0,.6); color: #eef6ff; }
     .aip-title { color: #f6e7b4; font-weight: 800; font-size: 1.05rem; margin-bottom: 10px; text-shadow: 0 1px 8px rgba(231,193,90,.35); }
     .aip-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: .9rem; line-height: 1.4; color: #dbe8f8; }
@@ -10398,5 +10409,36 @@
   };
 </script>
 <script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"go": function () { asraOpenChip("image"); setTimeout(function () { var b = document.getElementById("filterTimelineBtn"); if (b && !b.hidden && b.title === "Timeline") b.click(); }, 1500); }, "hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager"); }, "hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager", "stream"); }, "hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
+  <div id="pianoBar" role="toolbar" aria-label="Quick keys">
+    <button class="piano-key" type="button" id="pKeyFolders" title="All folders" aria-label="All folders">📁</button>
+    <button class="piano-key" type="button" id="pKeyAdv" title="Advanced Gallery Manager" aria-label="Advanced Gallery Manager">🧰</button>
+    <button class="piano-key mid" type="button" id="pKeyAsra" title="ASRA: tap for mic, double tap to open" aria-label="ASRA"><img alt="" id="pKeyAsraImg"></button>
+    <button class="piano-key" type="button" id="pKeyCine" title="Video Creator" aria-label="Video Creator">🎬</button>
+    <button class="piano-key" type="button" id="pKeySearch" title="Search in plain words" aria-label="Search in plain words">🔎</button>
+  </div>
+  <script>
+    (function () {
+      const $p = (id) => document.getElementById(id);
+      const face = document.getElementById('jarvisFloatImg');
+      if (face && $p('pKeyAsraImg')) $p('pKeyAsraImg').src = face.src;
+      $p('pKeyFolders').onclick = () => { const f = document.querySelector('.fg-all'); if (f) f.click(); };
+      $p('pKeyAdv').onclick = () => { if (window.asraOpenMenuItem) asraOpenMenuItem('🧰 Advanced Gallery Manager'); };
+      $p('pKeyCine').onclick = () => { const v = document.getElementById('drawerCreateVideoBtn'); if (v) v.click(); };
+      $p('pKeySearch').onclick = () => {
+        if (window.asraOpenMenuItem) asraOpenMenuItem('🧰 Advanced Gallery Manager');
+        setTimeout(() => { const h = document.querySelector('.adv-item-head[data-adv="search"]'); if (h) h.click(); }, 700);
+      };
+      // Single tap: mic on. Double tap: open ASRA.
+      let taps = 0, timer = null;
+      $p('pKeyAsra').onclick = () => {
+        taps++; clearTimeout(timer);
+        timer = setTimeout(() => {
+          const n = taps; taps = 0;
+          if (n === 1 && window.asraBarMic) asraBarMic();
+          else if (n >= 2 && window.asraBarOpen) asraBarOpen();
+        }, 330);
+      };
+    })();
+  </script>
 </body>
 </html>
