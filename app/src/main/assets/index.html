@@ -1448,12 +1448,6 @@
     .how-dd { margin: 6px 4px 8px; font-size: .8rem; color: #cfe9ff; }
     .how-dd summary { cursor: pointer; color: var(--accent); font-weight: 600; }
     .how-dd p { margin: 6px 2px 0; line-height: 1.5; }
-    .adv-group { border: 1px solid rgba(255,255,255,.14); border-radius: 12px; overflow: hidden; background: rgba(2,6,14,.35); }
-    .adv-group-head { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: rgba(255,255,255,.1); border: 0; color: #eef6ff; font-weight: 700; text-align: left; }
-    .adv-group-head span { color: var(--accent, #22d3ee); transition: transform .2s; }
-    .adv-group.open > .adv-group-head span { transform: rotate(180deg); display: inline-block; }
-    .adv-group-body { display: none; padding: 8px; flex-direction: column; gap: 8px; }
-    .adv-group.open > .adv-group-body { display: flex; }
     .adv-item.open > .adv-item-body { display: block !important; padding: 10px 12px 12px; }
     .menu-accordion { position: relative; }
     .menu-acc-i { position: absolute; right: 46px; top: 9px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(8,16,30,.55); color: var(--accent); font-weight: 800; cursor: pointer; }
@@ -2150,9 +2144,6 @@
     <div class="menu-accordion" data-menu="video">
       <button class="menu-acc-header" type="button" data-title="🧰 Advanced Gallery Manager"></button>
       <div class="menu-acc-body adv-list">
-        <div class="adv-group">
-          <button class="adv-group-head" type="button">🎬 Media <span>›</span></button>
-          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="video">🎬 Video Creator <span>›</span></button>
           <div class="adv-item-body">
@@ -2164,41 +2155,24 @@
           <div class="adv-item-body" id="advBody-cleanup"></div>
         </div>
         <div class="adv-item">
-          <button class="adv-item-head" type="button" data-adv="search">🔎 Search in plain words <span>›</span></button>
-          <div class="adv-item-body" id="advBody-search"></div>
-        </div>
-          </div>
-        </div>
-        <div class="adv-group">
-          <button class="adv-group-head" type="button">🔐 Safety <span>›</span></button>
-          <div class="adv-group-body">
-        <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="lock">🔒 Private locked folder <span>›</span></button>
           <div class="adv-item-body" id="advBody-lock"></div>
+        </div>
+        <div class="adv-item">
+          <button class="adv-item-head" type="button" data-adv="search">🔎 Search in plain words <span>›</span></button>
+          <div class="adv-item-body" id="advBody-search"></div>
         </div>
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="backup">☁️ Backup you control <span>›</span></button>
           <div class="adv-item-body" id="advBody-backup"></div>
         </div>
-          </div>
-        </div>
-        <div class="adv-group">
-          <button class="adv-group-head" type="button">📡 Connect <span>›</span></button>
-          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="stream">📡 Stream to TV <span>›</span></button>
           <div class="adv-item-body"></div>
         </div>
-          </div>
-        </div>
-        <div class="adv-group">
-          <button class="adv-group-head" type="button">♿ Accessibility <span>›</span></button>
-          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="a11y">♿ Accessibility pack <span>›</span></button>
           <div class="adv-item-body" id="advBody-a11y"></div>
-        </div>
-          </div>
         </div>
       </div>
     </div>
@@ -8677,7 +8651,6 @@
         row.append(cb);
         body.append(row);
       });
-      body.append(el('div', 'adv-hint', 'Read aloud for every file type and screen-reader labels on every button are not finished yet. Read aloud works for documents in the document viewer.'));
     }
 
     // --- Private locked folder: files move into the app's own storage and need the screen lock to see ---
@@ -8687,7 +8660,6 @@
       const again = () => { body.innerHTML = ''; renderVault(body); };
       window.__vaultRender = again;
       if (!b.vaultIsUnlocked()) {
-        body.append(el('div', 'adv-hint', 'Files you lock are hidden from your gallery and kept only inside this app. The folder locks again when you leave the app.'));
         const unlock = el('button', null, '🔓 Unlock with screen lock'); unlock.type = 'button';
         unlock.onclick = () => b.vaultUnlock();
         body.append(unlock);
@@ -8725,7 +8697,6 @@
       body.append(insideList, restore, delForever);
 
       // Files to lock
-      body.append(el('div', 'adv-hint', 'Pick files from this phone to lock'));
       const addStatus = el('div', 'adv-hint', 'Scanning your phone…');
       const addList = el('div', 'bin-list');
       const addSel = new Set();
@@ -8757,7 +8728,6 @@
     ];
     function renderBackup(body) {
       const b = B();
-      body.append(el('div', 'adv-hint', 'Tick what you want in the backup, save it to a file you choose (such as Google Drive), and restore it later or on a new phone. Nothing is sent to us. Bin files and private locked files are not included.'));
       if (!b || typeof b.backupSave !== 'function') { body.append(el('div', 'adv-hint', 'Backup works in the Android app.')); return; }
       const picked = new Set(BK_SECTIONS.map(s => s.k));
       const boxes = [];
@@ -8824,13 +8794,11 @@
     function renderStream(body) {
       body.innerHTML = '';
       const bridge = window.AndroidStream;
-      const note = el('div', null, 'Open the link on the TV. The phone and TV must be on the same Wi-Fi, or the TV on the phone\u2019s hotspot. Streaming keeps going with the screen off; stop it here or from the notification. Hidden folders, including the bin, are never shared.');
-      note.style.cssText = 'font-size:.85rem;color:#9cb3d1;margin-bottom:10px;line-height:1.4';
       const line = el('div', null, 'Not streaming');
       line.style.cssText = 'word-break:break-all;color:#5ee7ff;font-weight:600;margin-bottom:10px';
       const btn = el('button', null, 'Start streaming'); btn.type = 'button';
       const copy = el('button', null, 'Copy link'); copy.type = 'button'; copy.style.marginLeft = '8px';
-      body.append(note, line, btn, copy);
+      body.append(line, btn, copy);
       function read() { try { return JSON.parse(bridge.status()); } catch (e) { return { running: false, url: '', error: '' }; } }
       function refresh() {
         const st = read();
@@ -8853,7 +8821,19 @@
     window.onVaultUnlocked = (ok, msg) => { if (!ok && msg) showDelToast(msg); if (window.__vaultRender) window.__vaultRender(); };
     window.onVaultLocked = () => { if (window.__vaultRender) window.__vaultRender(); };
     // Hides the popup only (used by the back gesture, which has already left its layer)
+    let advHome = null;
+    function openAdvPop(title, body) {
+      if (!body) return;
+      advHome = body;
+      $('advSheetTitle').textContent = title;
+      $('advSheetBody').innerHTML = '';
+      $('advSheetBody').append(...body.childNodes);
+      $('advSheetBody').scrollTop = 0;
+      $('advSheet').hidden = false;
+      pushLayer('adv');
+    }
     function hideAdvSheet() {
+      if (advHome) { advHome.append(...$('advSheetBody').childNodes); advHome = null; }
       $('advSheet').hidden = true;
       window.__vaultRender = null;
     }
@@ -8877,22 +8857,17 @@
       a11yApply();
       $('advSheetBack').onclick = closeAdvSheet;
       $('advScrim').onclick = closeAdvAndMenu;
-      document.querySelectorAll('.adv-group-head').forEach(h => {
-        h.addEventListener('click', () => h.parentElement.classList.toggle('open'));
-      });
       document.querySelectorAll('.adv-item-head').forEach(h => {
         h.addEventListener('click', () => {
+          const key = h.dataset.adv;
+          if (key === 'video') { const v = document.getElementById('drawerCreateVideoBtn'); if (v) v.click(); return; }
           const item = h.closest('.adv-item');
-          const list = item.parentElement;
-          const willOpen = !item.classList.contains('open');
-          list.querySelectorAll('.adv-item.open').forEach(x => { if (x !== item) x.classList.remove('open'); });
-          item.classList.toggle('open', willOpen);
-          if (!willOpen) return;
           const body = item.querySelector('.adv-item-body');
           if (body && !body.dataset.rendered) {
             body.dataset.rendered = '1';
-            if (h.dataset.adv !== 'video' && ADV_RENDER[h.dataset.adv]) ADV_RENDER[h.dataset.adv](body);
+            if (ADV_RENDER[key]) ADV_RENDER[key](body);
           }
+          openAdvPop(h.textContent.replace(/›\s*$/, '').trim(), body);
         });
       });
     });
