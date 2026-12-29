@@ -10361,6 +10361,26 @@
 </div>
 <script src="asra/app-guide.js"></script>
 <script src="asra/ask.js"></script>
-<script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
+<script>
+  // Opens a type chip of the All files view (Photos, Video...). That chip opens the timeline.
+  window.asraOpenChip = function (chip) {
+    var go = function () {
+      var c = document.querySelector('#filterChips [data-chip="' + chip + '"]');
+      if (c) { c.click(); return true; }
+      return false;
+    };
+    if (go()) return;
+    // the "All folders" card: the smallest visible element whose text starts with it
+    var row = null;
+    Array.prototype.forEach.call(document.querySelectorAll('button,div,li'), function (e) {
+      var t = (e.textContent || '').trim();
+      if (t.indexOf('All folders') !== 0 || e.getBoundingClientRect().height < 8) return;
+      if (!row || t.length < row.textContent.trim().length) row = e;
+    });
+    if (row) row.click();
+    setTimeout(go, 900);
+  };
+</script>
+<script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"go": function () { asraOpenChip("image"); }, "hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
 </body>
 </html>

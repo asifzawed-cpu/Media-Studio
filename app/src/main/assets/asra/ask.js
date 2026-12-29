@@ -93,7 +93,10 @@
     Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],[data-title],li,div"), function (e) {
       if (!isTappable(e)) return;
       var tx = (e.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-      if (!tx) return;
+      var atl = ((e.getAttribute && (e.getAttribute("aria-label") || e.getAttribute("title"))) || "").trim().toLowerCase();
+      if (!tx && !atl) return;
+      if (atl === want) { if (!exact) exact = e; return; }
+      if (!tx) tx = atl;
       if (tx === want) { if (!exact) exact = e; }
       else if (tx.indexOf(want) >= 0 && tx.length < partLen && tx.length < 120) { part = e; partLen = tx.length; }
     });
@@ -143,6 +146,10 @@
         if (/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(t) && !BAD_STEP.test(t)) { lab = t; return true; }
         return false;
       });
+      if (!lab) {   // icon-only buttons use their name (aria-label or title), e.g. "Photos"
+        var al = (e.getAttribute && (e.getAttribute("aria-label") || e.getAttribute("title"))) || "";
+        if (/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(al)) lab = al.trim();
+      }
       if (!lab) return;
       if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;
       var k = lab.toLowerCase();
@@ -468,7 +475,11 @@
       c.type = "button";
       c.setAttribute("data-f", name);
       c.textContent = name;
-      c.onclick = function () { setFeature(name); };
+      c.onclick = function () {
+        setFeature(name);
+        var go = features[name] && features[name].go;
+        if (go) { try { go(); setStatus("Opening " + name + "."); } catch (e) { setStatus("Could not open " + name + "."); } }
+      };
       el.chips.appendChild(c);
     });
     el.sugg = document.createElement("div");
