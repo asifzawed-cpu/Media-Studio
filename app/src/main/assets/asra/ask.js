@@ -134,12 +134,17 @@
   function screenSteps() {
     var out = [], seen = {};
     Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],li,div"), function (e) {
-      if (e.children.length > 3 || !isTappable(e)) return;
-      var raw = (e.textContent || "").replace(/\s+/g, " ").trim();
-      var lab = raw.split(/\d|\u00b7|\(/)[0].trim();
-      // Plain names only: no icons, arrows, symbols or sort/menu labels
-      if (!/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(lab)) return;
-      if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;   // the not-to-do list (on by default)
+      if (!isTappable(e)) return;
+      // The label is the first plain-name text inside the item (e.g. the folder name, not its icon)
+      var lab = null;
+      [e].concat(Array.prototype.slice.call(e.querySelectorAll("*"))).some(function (x) {
+        if (x.children.length) return false;
+        var t = (x.textContent || "").replace(/\s+/g, " ").trim();
+        if (/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(t) && !BAD_STEP.test(t)) { lab = t; return true; }
+        return false;
+      });
+      if (!lab) return;
+      if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;
       var k = lab.toLowerCase();
       if (seen[k]) return;
       seen[k] = 1;
