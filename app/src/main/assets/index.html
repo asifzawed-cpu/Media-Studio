@@ -1448,6 +1448,12 @@
     .how-dd { margin: 6px 4px 8px; font-size: .8rem; color: #cfe9ff; }
     .how-dd summary { cursor: pointer; color: var(--accent); font-weight: 600; }
     .how-dd p { margin: 6px 2px 0; line-height: 1.5; }
+    .adv-group { border: 1px solid rgba(255,255,255,.14); border-radius: 12px; overflow: hidden; background: rgba(2,6,14,.35); }
+    .adv-group-head { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: rgba(255,255,255,.1); border: 0; color: #eef6ff; font-weight: 700; text-align: left; }
+    .adv-group-head span { color: var(--accent, #22d3ee); transition: transform .2s; }
+    .adv-group.open > .adv-group-head span { transform: rotate(180deg); display: inline-block; }
+    .adv-group-body { display: none; padding: 8px; flex-direction: column; gap: 8px; }
+    .adv-group.open > .adv-group-body { display: flex; }
     .adv-item.open > .adv-item-body { display: block !important; padding: 10px 12px 12px; }
     .menu-accordion { position: relative; }
     .menu-acc-i { position: absolute; right: 46px; top: 9px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(8,16,30,.55); color: var(--accent); font-weight: 800; cursor: pointer; }
@@ -2144,6 +2150,9 @@
     <div class="menu-accordion" data-menu="video">
       <button class="menu-acc-header" type="button" data-title="🧰 Advanced Gallery Manager"></button>
       <div class="menu-acc-body adv-list">
+        <div class="adv-group">
+          <button class="adv-group-head" type="button">🎬 Media <span>›</span></button>
+          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="video">🎬 Video Creator <span>›</span></button>
           <div class="adv-item-body">
@@ -2155,24 +2164,41 @@
           <div class="adv-item-body" id="advBody-cleanup"></div>
         </div>
         <div class="adv-item">
-          <button class="adv-item-head" type="button" data-adv="lock">🔒 Private locked folder <span>›</span></button>
-          <div class="adv-item-body" id="advBody-lock"></div>
-        </div>
-        <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="search">🔎 Search in plain words <span>›</span></button>
           <div class="adv-item-body" id="advBody-search"></div>
+        </div>
+          </div>
+        </div>
+        <div class="adv-group">
+          <button class="adv-group-head" type="button">🔐 Safety <span>›</span></button>
+          <div class="adv-group-body">
+        <div class="adv-item">
+          <button class="adv-item-head" type="button" data-adv="lock">🔒 Private locked folder <span>›</span></button>
+          <div class="adv-item-body" id="advBody-lock"></div>
         </div>
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="backup">☁️ Backup you control <span>›</span></button>
           <div class="adv-item-body" id="advBody-backup"></div>
         </div>
+          </div>
+        </div>
+        <div class="adv-group">
+          <button class="adv-group-head" type="button">📡 Connect <span>›</span></button>
+          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="stream">📡 Stream to TV <span>›</span></button>
           <div class="adv-item-body"></div>
         </div>
+          </div>
+        </div>
+        <div class="adv-group">
+          <button class="adv-group-head" type="button">♿ Accessibility <span>›</span></button>
+          <div class="adv-group-body">
         <div class="adv-item">
           <button class="adv-item-head" type="button" data-adv="a11y">♿ Accessibility pack <span>›</span></button>
           <div class="adv-item-body" id="advBody-a11y"></div>
+        </div>
+          </div>
         </div>
       </div>
     </div>
@@ -8851,6 +8877,9 @@
       a11yApply();
       $('advSheetBack').onclick = closeAdvSheet;
       $('advScrim').onclick = closeAdvAndMenu;
+      document.querySelectorAll('.adv-group-head').forEach(h => {
+        h.addEventListener('click', () => h.parentElement.classList.toggle('open'));
+      });
       document.querySelectorAll('.adv-item-head').forEach(h => {
         h.addEventListener('click', () => {
           const item = h.closest('.adv-item');
