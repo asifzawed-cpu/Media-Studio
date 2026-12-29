@@ -136,6 +136,19 @@
     if (!q) { setStatus("Type a question first."); return; }
     bump(current, q);
     renderSuggestions();
+    // Opening CineFrame is a direct action: no model call, and only claim it when it happened
+    if (/\b(open|start|launch)\b[\s\S]*\b(cineframe|studio|video creator)\b/i.test(q)) {
+      if (window.cineCommand) { setStatus("You're already in CineFrame Studio."); return; }
+      try {
+        if (window.AndroidDirectStorage && typeof AndroidDirectStorage.openCreateVideo === "function") {
+          AndroidDirectStorage.openCreateVideo();
+          setStatus("Opening CineFrame Studio.");
+        } else {
+          setStatus("CineFrame Studio opens in the Android app.");
+        }
+      } catch (e) { setStatus("Could not open CineFrame Studio: " + e.message); }
+      return;
+    }
     var f = features[current] || { hint: "" };
     setStatus("Working...");
     el.edits.innerHTML = "";
