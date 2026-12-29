@@ -1,14 +1,19 @@
-/* ASRA Ask: a small question box on each feature screen.
-   Uses the provider and key saved in ASRA Settings (Gemini or Claude).
-   The saved settings are mirrored to the phone (AndroidAsk bridge), so the
-   CineFrame Studio screen can use the same key. */
+/* ASRA Ask: a letterbox question panel opened from ASRA's face.
+   The main app's floating face opens it on a single tap. Pages without that face
+   (CineFrame Studio) get their own movable face, using window.ASRA_FACE.
+   Uses the Gemini or Claude key saved in ASRA Settings; settings are mirrored to
+   the phone (AndroidAsk bridge) so every screen can use them. */
 (function () {
   var CFG_KEY = "jarvis_apk_cfg_v1";
+  var USE_KEY = "asra.askUse";
+  var FACE_POS_KEY = "asra.facePos";
   var features = {};
   var order = [];
   var current = "";
-  var root, sheet, input, answer, sugg, chipsBox;
+  var built = false;
+  var el = {};
 
+  /* ---------- settings and usage memory ---------- */
   function readCfg() {
     var cfg = null;
     try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || "null"); } catch (e) { cfg = null; }
@@ -17,14 +22,28 @@
         if (cfg) AndroidAsk.save(JSON.stringify(cfg));
         else cfg = JSON.parse(AndroidAsk.load() || "null");
       }
-    } catch (e) { /* bridge missing or bad JSON: fall through */ }
+    } catch (e) { /* bridge missing or bad JSON */ }
     return cfg || {};
   }
-
-  function parseOk(r) {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
+  function readUse() {
+    try { return JSON.parse(localStorage.getItem(USE_KEY) || "{}") || {}; } catch (e) { return {}; }
   }
+  function bump(feat, text) {
+    var u = readUse();
+    u[feat] = u[feat] || {};
+    u[feat][text] = (u[feat][text] || 0) + 1;
+    var keys = Object.keys(u[feat]);
+    if (keys.length > 40) {   // keep the 40 most used
+      keys.sort(function (a, b) { return u[feat][b] - u[feat][a]; });
+      var keep = {};
+      keys.slice(0, 40).forEach(function (k) { keep[k] = u[feat][k]; });
+      u[feat] = keep;
+    }
+    try { localStorage.setItem(USE_KEY, JSON.stringify(u)); } catch (e) {}
+  }
+
+  /* ---------- model call ---------- */
+  function parseOk(r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
 
   function callModel(cfg, feature, hint, q) {
     var system = "You are ASRA, the help assistant for the Aetheria media app. The user is on: " + feature + ". " + hint +
@@ -32,65 +51,94 @@
       " Answer in 1 to 3 short plain sentences. Then give up to 3 suggested changes, one per line, each starting with 'Edit: '." +
       " If a change is a CineFrame command, write it as JSON on that line, for example Edit: {\"action\":\"transition\",\"value\":\"fade\"}.";
     var provider = cfg.provider || "gemini";
-    if (provider === "custom") {
-      return Promise.reject(new Error("this box works with Gemini or Claude. Change the provider in ASRA Settings."));
-    }
+    if (provider === "custom") return Promise.reject(new Error("this panel works with Gemini or Claude. Change the provider in ASRA Settings."));
     if (provider === "claude") {
       var ck = (cfg.keys && cfg.keys.claude) || "";
       if (!ck) return Promise.reject(new Error("add your Claude key in ASRA Settings first."));
       return fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
-          "content-type": "application/json",
-          "x-api-key": ck,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true"
+          "content-type": "application/json", "x-api-key": ck,
+          "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true"
         },
-        body: JSON.stringify({
-          model: cfg.model || "claude-haiku-5-5",
-          max_tokens: 280,
-          system: system,
-          messages: [{ role: "user", content: q }]
-        })
-      }).then(parseOk).then(function (d) {
-        return (d.content && d.content[0] && d.content[0].text) || "";
-      });
+        body: JSON.stringify({ model: cfg.model || "claude-haiku-5-5", max_tokens: 280, system: system,
+          messages: [{ role: "user", content: q }] })
+      }).then(parseOk).then(function (d) { return (d.content && d.content[0] && d.content[0].text) || ""; });
     }
     var gk = cfg.apiKey || "";
     if (!gk) return Promise.reject(new Error("add your Gemini key in ASRA Settings first."));
     var model = /^gemini/.test(cfg.model || "") ? cfg.model : "gemini-2.5-flash";
-    var url = "https://generativelanguage.googleapis.com/v1beta/models/" + model +
-      ":generateContent?key=" + encodeURIComponent(gk);
-    return fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: q }] }]
-      })
+    return fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(gk), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ system_instruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: q }] }] })
     }).then(parseOk).then(function (d) {
       var parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
       return parts.map(function (p) { return p.text || ""; }).join("").trim();
     });
   }
 
+  /* ---------- suggestions: most used first, then keyword match on the question ---------- */
+  function words(s) { return String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; }); }
+  function suggestions() {
+    var f = features[current] || {};
+    var use = (readUse()[current]) || {};
+    var typed = words(el.input ? el.input.value : "");
+    var pool = {};
+    (f.tips || []).forEach(function (t) { pool[t] = 0; });
+    Object.keys(use).forEach(function (t) { pool[t] = use[t]; });
+    var scored = Object.keys(pool).map(function (t) {
+      var overlap = words(t).filter(function (w) { return typed.indexOf(w) >= 0; }).length;
+      return { t: t, score: (pool[t] || 0) + overlap * 3 };
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored.slice(0, 4).map(function (x) { return x.t; });
+  }
+  function renderSuggestions() {
+    el.sugg.innerHTML = "";
+    suggestions().forEach(function (t) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "lb-tip";
+      b.textContent = t;
+      b.onclick = function () { el.input.value = t; send(); };
+      el.sugg.appendChild(b);
+    });
+  }
+
+  /* ---------- answer rendering ---------- */
+  var typing = null;
+  function typeOut(text) {
+    if (typing) clearInterval(typing);
+    el.answer.textContent = "";
+    var i = 0;
+    typing = setInterval(function () {
+      i += 3;
+      el.answer.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(typing); typing = null; }
+    }, 14);
+  }
+  function setStatus(t) { if (typing) { clearInterval(typing); typing = null; } el.answer.textContent = t; }
+
   function apply(edit) {
     var f = features[current] || {};
     var m = edit.match(/\{[\s\S]*\}/);
     if (f.run && m) {
-      try { f.run(m[0]); answer.textContent = "Done."; sugg.innerHTML = ""; return; }
-      catch (e) { answer.textContent = "Could not run that: " + e.message; return; }
+      try { f.run(m[0]); setStatus("Done."); el.edits.innerHTML = ""; return; }
+      catch (e) { setStatus("Could not run that: " + e.message); return; }
     }
-    input.value = edit;
-    answer.textContent = "Tap Ask to get help with this change.";
+    el.input.value = edit;
+    setStatus("Press TRANSMIT to get help with this change.");
   }
 
   function send() {
-    var q = (input.value || "").trim();
-    if (!q) { answer.textContent = "Type a question first."; return; }
+    var q = (el.input.value || "").trim();
+    if (!q) { setStatus("Type a question first."); return; }
+    bump(current, q);
+    renderSuggestions();
     var f = features[current] || { hint: "" };
-    answer.textContent = "Thinking...";
-    sugg.innerHTML = "";
+    setStatus("Working...");
+    el.edits.innerHTML = "";
     callModel(readCfg(), current, f.hint || "", q).then(function (text) {
       var say = [], edits = [];
       text.split(/\n/).forEach(function (line) {
@@ -99,156 +147,187 @@
         if (/^edit:/i.test(line)) edits.push(line.replace(/^edit:\s*/i, ""));
         else say.push(line);
       });
-      answer.textContent = say.join(" ") || text || "No answer came back.";
+      typeOut(say.join(" ") || text || "No answer came back.");
       edits.slice(0, 3).forEach(function (e) {
         var b = document.createElement("button");
         b.type = "button";
-        var f = features[current] || {};
-        b.textContent = (f.run && /\{/.test(e)) ? "Apply: " + e.replace(/\{[\s\S]*\}/, "").trim() + " " + (e.match(/\{[\s\S]*\}/) || [""])[0] : e;
+        b.className = "lb-tip lb-edit";
+        var hasCmd = !!(f.run && /\{/.test(e));
+        b.textContent = hasCmd ? "APPLY  " + e.replace(/\{[\s\S]*\}/, "").trim() : e;
         b.onclick = function () { apply(e); };
-        sugg.appendChild(b);
+        el.edits.appendChild(b);
       });
     }).catch(function (e) {
-      answer.textContent = "Could not get an answer: " + (e && e.message ? e.message : e);
+      setStatus("No answer: " + (e && e.message ? e.message : e));
     });
   }
 
+  /* ---------- letterbox panel ---------- */
   function setFeature(name) {
     current = name;
-    Array.prototype.forEach.call(chipsBox.children, function (c) {
+    el.feat.textContent = name.toUpperCase();
+    Array.prototype.forEach.call(el.chips.children, function (c) {
       c.setAttribute("aria-pressed", c.getAttribute("data-f") === name ? "true" : "false");
     });
+    renderSuggestions();
+  }
+  function open() {
+    if (!built) return;
+    el.box.hidden = false;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { el.box.classList.add("open"); }); });
+    renderSuggestions();
+    setTimeout(function () { el.input.focus(); }, 480);
+  }
+  function close() {
+    el.box.classList.remove("open");
+    setTimeout(function () { if (!el.box.classList.contains("open")) el.box.hidden = true; }, 480);
   }
 
   function build() {
-    var css = "#asraAskBtn{position:fixed;left:12px;bottom:12px;z-index:9000;border:1px solid rgba(245,158,11,.7);" +
-      "background:#0b1220;color:#fbbf24;border-radius:999px;padding:10px 14px;font:600 14px system-ui,sans-serif;" +
-      "box-shadow:0 4px 14px rgba(0,0,0,.4)}" +
-      "#asraAskSheet{position:fixed;left:8px;right:8px;bottom:8px;z-index:9001;max-height:72vh;overflow:auto;" +
-      "background:#0b1220;color:#e2e8f0;border:1px solid rgba(245,158,11,.5);border-radius:16px;padding:14px;" +
-      "font:14px/1.45 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.6)}" +
-      "#asraAskSheet[hidden]{display:none}" +
-      "#asraAskSheet h3{margin:0 0 8px;font-size:16px;color:#fbbf24}" +
-      "#asraAskSheet .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}" +
-      "#asraAskSheet .chips button,#asraAskSheet .sugg button,#asraAskSheet .row button{border:1px solid #334155;" +
-      "background:#111c30;color:#e2e8f0;border-radius:10px;padding:8px 10px;font:inherit;min-height:40px;text-align:left}" +
-      "#asraAskSheet .chips button[aria-pressed=true]{border-color:#f59e0b;color:#fbbf24}" +
-      "#asraAskSheet textarea{width:100%;box-sizing:border-box;min-height:60px;border-radius:10px;border:1px solid #334155;" +
-      "background:#050b16;color:#e2e8f0;padding:8px;font:inherit}" +
-      "#asraAskSheet .row{display:flex;gap:8px;margin:8px 0}" +
-      "#asraAskSheet .row button.go{background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700}" +
-      "#asraAskSheet .answer{white-space:pre-wrap;min-height:20px;margin:6px 0}" +
-      "#asraAskSheet .sugg{display:flex;flex-direction:column;gap:6px}" +
-      "#asraAskSheet .close{float:right;background:none;border:0;color:#94a3b8;font-size:20px;min-width:40px;min-height:40px}";
+    var css = [
+      "#asraLetter{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,sans-serif;color:#d7f7ff}",
+      "#asraLetter[hidden]{display:none}",
+      "#asraLetter .lb-bar{position:absolute;left:0;right:0;height:50%;background:#000;transition:transform .5s cubic-bezier(.7,0,.2,1)}",
+      "#asraLetter .lb-bar.top{top:0}#asraLetter .lb-bar.bot{bottom:0}",
+      "#asraLetter.open .lb-bar.top{transform:translateY(-100%)}#asraLetter.open .lb-bar.bot{transform:translateY(100%)}",
+      "#asraLetter .lb-panel{position:relative;width:calc(100% - 20px);max-width:520px;max-height:76vh;overflow:auto;padding:14px;box-sizing:border-box;",
+      "background:linear-gradient(180deg,rgba(6,20,34,.96),rgba(3,10,20,.98));border:1px solid rgba(0,240,255,.55);border-radius:14px;",
+      "box-shadow:0 0 22px rgba(0,240,255,.25),inset 0 0 40px rgba(0,240,255,.06);opacity:0;transform:scaleY(.2);transition:opacity .3s .15s,transform .5s .1s}",
+      "#asraLetter.open .lb-panel{opacity:1;transform:scaleY(1)}",
+      "#asraLetter .lb-panel:before{content:'';position:absolute;inset:0;pointer-events:none;border-radius:14px;background:repeating-linear-gradient(0deg,rgba(0,240,255,.04) 0 1px,transparent 1px 3px)}",
+      "#asraLetter .lb-head{display:flex;align-items:center;gap:8px;font:700 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;color:#00f0ff;margin-bottom:10px}",
+      "#asraLetter .lb-head .lb-feat{color:#ffd166;flex:1}",
+      "#asraLetter .lb-x{background:none;border:1px solid rgba(0,240,255,.45);color:#00f0ff;border-radius:8px;min-width:36px;min-height:36px;font-size:18px}",
+      "#asraLetter .lb-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}",
+      "#asraLetter button{font:inherit}",
+      "#asraLetter .lb-chips button,#asraLetter .lb-tip{border:1px solid rgba(0,240,255,.35);background:rgba(0,240,255,.06);color:#bff6ff;border-radius:8px;padding:8px 10px;min-height:38px;text-align:left}",
+      "#asraLetter .lb-chips button[aria-pressed=true]{border-color:#ffd166;color:#ffd166;box-shadow:0 0 10px rgba(255,209,102,.35)}",
+      "#asraLetter .lb-sugg,#asraLetter .lb-edits{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
+      "#asraLetter .lb-edit{border-color:rgba(255,209,102,.55);color:#ffe9b0}",
+      "#asraLetter textarea{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;border:1px solid rgba(0,240,255,.4);background:#020a14;color:#d7f7ff;padding:10px;font:inherit;outline:none}",
+      "#asraLetter textarea:focus{box-shadow:0 0 12px rgba(0,240,255,.35)}",
+      "#asraLetter .lb-go{margin-top:8px;width:100%;min-height:44px;border:0;border-radius:10px;background:linear-gradient(90deg,#00c2d6,#00f0ff);color:#021018;font:800 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em}",
+      "#asraLetter .lb-answer{white-space:pre-wrap;min-height:22px;margin-top:10px;color:#e6fbff}",
+      "#asraLetter .lb-answer:after{content:'_';color:#00f0ff;animation:asraBlink 1s steps(1) infinite}",
+      "@keyframes asraBlink{50%{opacity:0}}",
+      "#asraAskFace{position:fixed;z-index:9000;width:56px;height:56px;border-radius:50%;padding:0;border:2px solid rgba(0,240,255,.7);background:#04131c;box-shadow:0 0 14px rgba(0,240,255,.45);touch-action:none;overflow:hidden}",
+      "#asraAskFace img{width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none;-webkit-user-drag:none}"
+    ].join("");
     var st = document.createElement("style");
     st.textContent = css;
     document.head.appendChild(st);
 
-    var btn = document.createElement("button");
-    btn.id = "asraAskBtn";
-    btn.type = "button";
-    btn.style.touchAction = "none";
-    document.body.appendChild(btn);
-
-    // Label follows the space: full text when wide, short text when narrow
-    function fitLabel() {
-      btn.textContent = window.innerWidth < 420 ? "Ask" : "Ask ASRA";
-    }
-    fitLabel();
-
-    // Move the button anywhere on screen; a short tap still opens the box
-    var POS_KEY = "asra.askPos";
-    function clampPos(x, y) {
-      var w = btn.offsetWidth || 90, h = btn.offsetHeight || 40;
-      return {
-        x: Math.max(4, Math.min(x, window.innerWidth - w - 4)),
-        y: Math.max(4, Math.min(y, window.innerHeight - h - 4))
-      };
-    }
-    function placeBtn(x, y) {
-      var c = clampPos(x, y);
-      btn.style.left = c.x + "px";
-      btn.style.top = c.y + "px";
-      btn.style.bottom = "auto";
-      btn.style.right = "auto";
-    }
-    try {
-      var saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
-      if (saved && typeof saved.x === "number") placeBtn(saved.x, saved.y);
-    } catch (e) { /* no saved position */ }
-    var drag = null;
-    btn.addEventListener("pointerdown", function (e) {
-      var r = btn.getBoundingClientRect();
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
-      btn.setPointerCapture && btn.setPointerCapture(e.pointerId);
-    });
-    btn.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      if (!drag.moved && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 8) return;
-      drag.moved = true;
-      placeBtn(e.clientX - drag.dx, e.clientY - drag.dy);
-    });
-    btn.addEventListener("pointerup", function () {
-      if (!drag) return;
-      var moved = drag.moved;
-      drag = null;
-      if (moved) {
-        try { localStorage.setItem(POS_KEY, JSON.stringify({ x: parseInt(btn.style.left, 10), y: parseInt(btn.style.top, 10) })); } catch (e) {}
-      } else {
-        sheet.hidden = !sheet.hidden;
-      }
-    });
-    window.addEventListener("resize", function () {
-      fitLabel();
-      if (btn.style.left) placeBtn(parseInt(btn.style.left, 10), parseInt(btn.style.top, 10));
-    });
-
-    sheet = document.createElement("div");
-    sheet.id = "asraAskSheet";
-    sheet.hidden = true;
-    sheet.innerHTML = "";
-    var close = document.createElement("button");
-    close.className = "close";
-    close.type = "button";
-    close.setAttribute("aria-label", "Close");
-    close.textContent = "×";
-    close.onclick = function () { sheet.hidden = true; };
-    var h = document.createElement("h3");
-    h.textContent = "Ask ASRA about this screen";
-    chipsBox = document.createElement("div");
-    chipsBox.className = "chips";
+    var box = document.createElement("div");
+    box.id = "asraLetter";
+    box.hidden = true;
+    box.innerHTML = '<div class="lb-bar top"></div><div class="lb-bar bot"></div>';
+    var panel = document.createElement("div");
+    panel.className = "lb-panel";
+    var head = document.createElement("div");
+    head.className = "lb-head";
+    head.innerHTML = "<span>ASRA // QUERY</span>";
+    el.feat = document.createElement("span");
+    el.feat.className = "lb-feat";
+    var x = document.createElement("button");
+    x.type = "button";
+    x.className = "lb-x";
+    x.setAttribute("aria-label", "Close");
+    x.textContent = "×";
+    x.onclick = close;
+    head.appendChild(el.feat);
+    head.appendChild(x);
+    el.chips = document.createElement("div");
+    el.chips.className = "lb-chips";
     order.forEach(function (name) {
       var c = document.createElement("button");
       c.type = "button";
       c.setAttribute("data-f", name);
       c.textContent = name;
       c.onclick = function () { setFeature(name); };
-      chipsBox.appendChild(c);
+      el.chips.appendChild(c);
     });
-    input = document.createElement("textarea");
-    input.placeholder = "Ask how to do something, or how to edit it...";
-    answer = document.createElement("div");
-    answer.className = "answer";
-    sugg = document.createElement("div");
-    sugg.className = "sugg";
-    var row = document.createElement("div");
-    row.className = "row";
+    el.sugg = document.createElement("div");
+    el.sugg.className = "lb-sugg";
+    el.input = document.createElement("textarea");
+    el.input.placeholder = "Ask how to do something, or how to edit it...";
+    el.input.addEventListener("input", renderSuggestions);
     var go = document.createElement("button");
     go.type = "button";
-    go.className = "go";
-    go.textContent = "Ask";
+    go.className = "lb-go";
+    go.textContent = "TRANSMIT";
     go.onclick = send;
-    row.appendChild(go);
+    el.answer = document.createElement("div");
+    el.answer.className = "lb-answer";
+    el.edits = document.createElement("div");
+    el.edits.className = "lb-edits";
 
-    sheet.appendChild(close);
-    sheet.appendChild(h);
-    if (order.length > 1) sheet.appendChild(chipsBox);
-    sheet.appendChild(input);
-    sheet.appendChild(row);
-    sheet.appendChild(answer);
-    sheet.appendChild(sugg);
-    document.body.appendChild(sheet);
+    panel.appendChild(head);
+    if (order.length > 1) panel.appendChild(el.chips);
+    panel.appendChild(el.sugg);
+    panel.appendChild(el.input);
+    panel.appendChild(go);
+    panel.appendChild(el.answer);
+    panel.appendChild(el.edits);
+    box.appendChild(panel);
+    box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    document.body.appendChild(box);
+    el.box = box;
+    built = true;
     if (order.length) setFeature(order[0]);
+  }
+
+  /* ---------- movable face (used only where the main app's face is absent) ---------- */
+  function makeFace() {
+    if (document.getElementById("jarvisFloat")) return;   // the main app already has the face
+    var f = document.createElement("button");
+    f.id = "asraAskFace";
+    f.type = "button";
+    f.setAttribute("aria-label", "Ask ASRA");
+    var img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.src = window.ASRA_FACE || "";
+    f.appendChild(img);
+    document.body.appendChild(f);
+
+    function place(x, y) {
+      var w = f.offsetWidth || 56, h = f.offsetHeight || 56;
+      x = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+      y = Math.max(4, Math.min(y, window.innerHeight - h - 4));
+      f.style.left = x + "px"; f.style.top = y + "px";
+      f.style.right = "auto"; f.style.bottom = "auto";
+    }
+    try {
+      var s = JSON.parse(localStorage.getItem(FACE_POS_KEY) || "null");
+      if (s && typeof s.x === "number") place(s.x, s.y);
+      else { f.style.right = "12px"; f.style.bottom = "96px"; }
+    } catch (e) { f.style.right = "12px"; f.style.bottom = "96px"; }
+
+    var drag = null;
+    f.addEventListener("pointerdown", function (e) {
+      var r = f.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+      if (f.setPointerCapture) f.setPointerCapture(e.pointerId);
+    });
+    f.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      if (!drag.moved && Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 8) return;
+      drag.moved = true;
+      place(e.clientX - drag.dx, e.clientY - drag.dy);
+    });
+    f.addEventListener("pointerup", function () {
+      if (!drag) return;
+      var moved = drag.moved;
+      drag = null;
+      if (moved) {
+        try { localStorage.setItem(FACE_POS_KEY, JSON.stringify({ x: parseInt(f.style.left, 10), y: parseInt(f.style.top, 10) })); } catch (e) {}
+      } else {
+        open();
+      }
+    });
+    window.addEventListener("resize", function () {
+      if (f.style.left) place(parseInt(f.style.left, 10), parseInt(f.style.top, 10));
+    });
   }
 
   window.AsraAsk = {
@@ -256,9 +335,15 @@
       opts = opts || {};
       features = opts.features || {};
       order = Object.keys(features);
-      var start = function () { if (!root) { root = true; build(); readCfg(); } };
+      var start = function () {
+        if (built) return;
+        build();
+        makeFace();
+        readCfg();
+      };
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
       else start();
-    }
+    },
+    open: function () { open(); }
   };
 })();

@@ -6288,10 +6288,11 @@ window.cineCommand = function (raw) {
 };
 </script>
 <script src="../asra/app-guide.js"></script>
+<script src="../asra/face.js"></script>
 <script src="../asra/ask.js"></script>
 <script>
 (function () {
-  var features = {"CineFrame Studio": {"hint": "CineFrame Studio makes a video from photos, clips, audio and text. Tools: collage, add title, text slide, play, restart, mute, transition, motion, duration, rotate, flip and filter. To suggest a change the app can run, write it as a JSON line: {\"action\":...,\"value\":...}. Actions: collage; title (value = title text); text-slide; play; restart; mute; transition (value = name); motion (value = name); duration (value = seconds 2-15); rotate-left; rotate-right; flip-h; flip-v; filter (value = preset name)."}};
+  var features = {"CineFrame Studio": {"hint": "CineFrame Studio makes a video from photos, clips, audio and text. Tools: collage, add title, text slide, play, restart, mute, transition, motion, duration, rotate, flip and filter. To suggest a change the app can run, write it as a JSON line: {\"action\":...,\"value\":...}. Actions: collage; title (value = title text); text-slide; play; restart; mute; transition (value = name); motion (value = name); duration (value = seconds 2-15); rotate-left; rotate-right; flip-h; flip-v; filter (value = preset name).", "tips": ["How do I add a title?", "How do I make a collage?", "How do I add a transition?", "How do I make the clip longer?"]}};
   features["CineFrame Studio"].run = function (json) { window.cineCommand(json); };
   AsraAsk.init({ features: features });
 })();</script>
