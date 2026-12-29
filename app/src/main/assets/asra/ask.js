@@ -79,16 +79,20 @@
   }
 
   /* ---------- actions: "Tap Photos", "Open Pictures" click the matching item on the screen ---------- */
-  function runAction(text) {
+  // Parses "Tap X" / "Open X" style text into the target name, or null
+  function tapTarget(text) {
     var m = String(text || "").trim().match(/^(?:please\s+)?(?:tap|open|click|press|select|choose|go to|show)\s+(.+)$/i);
-    if (!m) return false;
+    if (!m) return null;
     var target = m[1].replace(/[?.!]+$/, "");
     var lk = target.match(/\blike\s+(.+)$/i);
     if (lk) target = lk[1].split(/,| or | and /i)[0];
     target = target.replace(/^(the|a|an|your|any)\s+/i, "")
       .replace(/\s+(folder|chip|tile|button|tab|option|icon|link|file)$/i, "").trim();
-    if (!target || target.length > 30) return false;
-    var want = target.toLowerCase();
+    if (!target || target.length > 30) return null;
+    return target.toLowerCase();
+  }
+  // The on-screen element a tap command refers to, or null
+  function findTarget(want) {
     var exact = null, part = null, partLen = 1e9;
     Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],[data-title],li,div"), function (e) {
       if (!isTappable(e)) return;
@@ -100,7 +104,12 @@
       if (tx === want) { if (!exact) exact = e; }
       else if (tx.indexOf(want) >= 0 && tx.length < partLen && tx.length < 120) { part = e; partLen = tx.length; }
     });
-    var hit = exact || part;
+    return exact || part;
+  }
+  function runAction(text) {
+    var want = tapTarget(text);
+    if (!want) return false;
+    var hit = findTarget(want);
     if (!hit) return false;
     hit.click();
     return true;
@@ -162,9 +171,12 @@
   function renderSuggestions() {
     el.sugg.innerHTML = "";
     var list = [], seenT = {};
+    // Tap tips are offered only when the item is really on this screen
     screenSteps().concat(suggestions()).forEach(function (t) {
       if (seenT[t]) return;
       seenT[t] = 1;
+      var want = tapTarget(t);
+      if (want && !findTarget(want)) return;
       list.push(t);
     });
     list.slice(0, 6).forEach(function (t) {
@@ -174,6 +186,7 @@
       b.textContent = t;
       b.onclick = function () {
         if (runAction(t)) { setStatus("Done: " + t); setTimeout(renderSuggestions, 800); return; }
+        if (tapTarget(t)) { setStatus("Not on this screen: " + t); renderSuggestions(); return; }
         el.input.value = t; send();
       };
       el.sugg.appendChild(b);
