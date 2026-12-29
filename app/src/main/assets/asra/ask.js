@@ -246,7 +246,10 @@
       "#asraLetter .lb-head{flex-wrap:nowrap}",
       "#asraLetter .lb-title{flex:1;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
       "#asraLetter .lb-feat{flex:0 0 auto}",
-      "#asraLetter .lb-panel{padding:30px 34px}",
+      "#asraLetter .lb-panel{padding:30px 34px 14px}",
+      "#asraLetter .lb-grip{position:sticky;bottom:-14px;margin:12px -34px -14px;padding:8px 0 10px;text-align:center;cursor:ns-resize;touch-action:none;user-select:none;background:linear-gradient(180deg,transparent,rgba(0,240,255,.12))}",
+      "#asraLetter .lb-grip span{display:block;width:64px;height:5px;margin:0 auto 6px;border-radius:3px;background:#00f0ff;box-shadow:0 0 8px #00f0ff}",
+      "#asraLetter .lb-grip small{font:700 10px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.2em;color:#7fdfff}",
       "#asraLetter.font-mono .lb-title{font-family:ui-monospace,Menlo,Consolas,monospace}",
       "#asraLetter.font-serif .lb-title{font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.04em}",
       "#asraLetter.font-display .lb-title{font-family:'Arial Black',Impact,sans-serif;letter-spacing:.02em}",
@@ -340,6 +343,38 @@
     panel.appendChild(go);
     panel.appendChild(el.answer);
     panel.appendChild(el.edits);
+
+    // Resize grip at the bottom: press and drag up or down to change the panel height
+    var grip = document.createElement("div");
+    grip.className = "lb-grip";
+    grip.setAttribute("aria-label", "Drag to resize");
+    grip.innerHTML = "<span></span><small>DRAG TO RESIZE</small>";
+    panel.appendChild(grip);
+    var RH_KEY = "asra.letterH", rs = null;
+    function setH(h) {
+      var max = Math.round(window.innerHeight * 0.95);
+      h = Math.max(220, Math.min(h, max));
+      panel.style.maxHeight = h + "px";
+      panel.style.height = h + "px";
+      el.panelH = h;
+    }
+    try { var sh = parseInt(localStorage.getItem(RH_KEY), 10); if (sh) setH(sh); } catch (e) {}
+    grip.addEventListener("pointerdown", function (e) {
+      rs = { y: e.clientY, h: panel.getBoundingClientRect().height };
+      if (grip.setPointerCapture) grip.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    grip.addEventListener("pointermove", function (e) {
+      if (!rs) return;
+      setH(rs.h + (e.clientY - rs.y));
+    });
+    function endResize() {
+      if (!rs) return;
+      rs = null;
+      try { localStorage.setItem(RH_KEY, String(Math.round(el.panelH || 0))); } catch (e) {}
+    }
+    grip.addEventListener("pointerup", endResize);
+    grip.addEventListener("pointercancel", endResize);
     box.appendChild(panel);
     box.addEventListener("click", function (e) { if (e.target === box) close(); });
     document.body.appendChild(box);
