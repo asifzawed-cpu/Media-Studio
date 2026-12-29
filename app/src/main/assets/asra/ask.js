@@ -171,8 +171,28 @@
     });
     renderSuggestions();
   }
+  var STYLE_TITLES = { king: "ASRA // QUERY", future: "FUTURE LINK", scifi: "SCI-FI CHANNEL",
+    loading: "LOADING...", welcome: "WELCOME TO THE FUTURE" };
+  function applyLook() {
+    var cfg = readCfg();
+    var style = STYLE_TITLES[cfg.letterStyle] ? cfg.letterStyle : "king";
+    el.box.className = "style-" + style;
+    el.title.textContent = STYLE_TITLES[style];
+    var face = cfg.letterFace || "anime";
+    var src = face === "upload" ? (cfg.letterImg || "") : (face === "anime" ? (window.ASRA_FACE || "") : "");
+    el.pic.innerHTML = "";
+    if (src) {
+      var im = document.createElement("img");
+      im.src = src; im.alt = ""; im.draggable = false;
+      el.pic.appendChild(im);
+      el.pic.hidden = false;
+    } else {
+      el.pic.hidden = true;
+    }
+  }
   function open() {
     if (!built) return;
+    applyLook();
     el.box.hidden = false;
     requestAnimationFrame(function () { requestAnimationFrame(function () { el.box.classList.add("open"); }); });
     renderSuggestions();
@@ -210,6 +230,23 @@
       "#asraLetter .lb-answer{white-space:pre-wrap;min-height:22px;margin-top:10px;color:#e6fbff}",
       "#asraLetter .lb-answer:after{content:'_';color:#00f0ff;animation:asraBlink 1s steps(1) infinite}",
       "@keyframes asraBlink{50%{opacity:0}}",
+      "#asraLetter .lb-pic{position:absolute;left:10px;top:10px;width:54px;height:54px;border-radius:10px;overflow:hidden;border:1px solid rgba(0,240,255,.7);box-shadow:0 0 10px rgba(0,240,255,.4);z-index:2}",
+      "#asraLetter .lb-pic[hidden]{display:none}",
+      "#asraLetter .lb-pic img{width:100%;height:100%;object-fit:cover;display:block}",
+      "#asraLetter .lb-panel{padding-top:72px}",
+      "#asraLetter .lb-head{padding-left:72px}",
+      "#asraLetter.style-future .lb-panel{border-color:#7cf3ff;background:linear-gradient(160deg,rgba(10,30,60,.96),rgba(30,8,50,.96));box-shadow:0 0 30px rgba(124,243,255,.35)}",
+      "#asraLetter.style-future .lb-head{font-family:system-ui,sans-serif;letter-spacing:.3em;font-weight:300;color:#e0faff}",
+      "#asraLetter.style-scifi .lb-panel{border-color:#00ff9c;background:#010806;box-shadow:0 0 18px rgba(0,255,156,.3)}",
+      "#asraLetter.style-scifi .lb-head{color:#00ff9c}",
+      "#asraLetter.style-scifi .lb-panel:before{background:repeating-linear-gradient(0deg,rgba(0,255,156,.07) 0 1px,transparent 1px 2px)}",
+      "#asraLetter.style-loading .lb-title{position:relative;overflow:hidden}",
+      "#asraLetter.style-loading .lb-title:after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:2px;background:#00f0ff;animation:asraLoad 1.6s ease-in-out infinite}",
+      "@keyframes asraLoad{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}",
+      "#asraLetter.style-loading .lb-panel{border-color:#00f0ff}",
+      "#asraLetter.style-welcome .lb-title{font-size:15px;letter-spacing:.2em;text-shadow:0 0 12px #00f0ff}",
+      "#asraLetter.style-welcome .lb-panel{border-color:#ffd166;box-shadow:0 0 26px rgba(255,209,102,.3)}",
+      "#asraLetter.style-welcome .lb-head{color:#ffd166}",
       "#asraAskFace{position:fixed;z-index:9000;width:56px;height:56px;border-radius:50%;padding:0;border:2px solid rgba(0,240,255,.7);background:#04131c;box-shadow:0 0 14px rgba(0,240,255,.45);touch-action:none;overflow:hidden}",
       "#asraAskFace img{width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none;-webkit-user-drag:none}"
     ].join("");
@@ -223,9 +260,16 @@
     box.innerHTML = '<div class="lb-bar top"></div><div class="lb-bar bot"></div>';
     var panel = document.createElement("div");
     panel.className = "lb-panel";
+    el.pic = document.createElement("div");
+    el.pic.className = "lb-pic";
+    el.pic.hidden = true;
+    panel.appendChild(el.pic);
     var head = document.createElement("div");
     head.className = "lb-head";
-    head.innerHTML = "<span>ASRA // QUERY</span>";
+    el.title = document.createElement("span");
+    el.title.className = "lb-title";
+    el.title.textContent = "ASRA // QUERY";
+    head.appendChild(el.title);
     el.feat = document.createElement("span");
     el.feat.className = "lb-feat";
     var x = document.createElement("button");

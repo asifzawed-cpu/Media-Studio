@@ -794,6 +794,30 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <button id="btnClearClaudeChats" type="button" style="margin:4px 0 8px;">Clear learned chats</button>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
+          <div class="card" id="letterCard" style="margin:10px 0;">
+            <h3>Ask panel look</h3>
+            <p style="font-size:0.85rem;opacity:.85;margin:4px 0 8px;">Pick how the Ask ASRA panel looks. Applies on the main app and CineFrame Studio.</p>
+            <label class="field">Style
+              <select id="letterStyle">
+                <option value="king">King letter (classic)</option>
+                <option value="future">Future</option>
+                <option value="scifi">Sci-fi</option>
+                <option value="loading">Sci-fi loading</option>
+                <option value="welcome">Sci-fi welcome to the future</option>
+              </select>
+            </label>
+            <label class="field">Picture in the top-left corner
+              <select id="letterFace">
+                <option value="anime">Anime (ASRA's face)</option>
+                <option value="upload">My uploaded picture</option>
+                <option value="none">No picture</option>
+              </select>
+            </label>
+            <label class="field">Upload your picture (optional)
+              <input id="letterUpload" type="file" accept="image/*" />
+            </label>
+            <p id="letterMsg" style="font-size:0.85rem;opacity:.85;margin:4px 0 0;"></p>
+          </div>
           <div class="card" id="asraBackupCard" style="margin:10px 0;">
             <h3>Backup &amp; restore ASRA learning</h3>
             <p style="font-size:0.85rem;opacity:.85;margin:4px 0 8px;">Saves what ASRA has learned: taught facts, saved Claude chats, automations, custom commands and feedback. API keys are never included. Restoring adds to what is already here, so learning carries on from the backup.</p>
@@ -1536,6 +1560,35 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       asraBackupMsg("Restored " + added + " item(s). ASRA keeps learning from here.");
       addMsg("jarvis", "Restored your learning backup: " + added + " new item(s). I will keep learning from here.");
     }
+
+    // Ask panel look: saved with the settings, read by the Ask panel on every screen
+    function fillLetter() {
+      document.getElementById("letterStyle").value = cfg.letterStyle || "king";
+      document.getElementById("letterFace").value = cfg.letterFace || "anime";
+      document.getElementById("letterMsg").textContent = cfg.letterImg ? "Your picture is saved." : "";
+    }
+    document.getElementById("letterStyle").addEventListener("change", (e) => { cfg.letterStyle = e.target.value; saveCfg(); });
+    document.getElementById("letterFace").addEventListener("change", (e) => { cfg.letterFace = e.target.value; saveCfg(); });
+    document.getElementById("letterUpload").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      const img = new Image();
+      img.onload = () => {
+        const max = 256, k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        cfg.letterImg = c.toDataURL("image/jpeg", 0.85);
+        cfg.letterFace = "upload";
+        document.getElementById("letterFace").value = "upload";
+        saveCfg();
+        document.getElementById("letterMsg").textContent = "Your picture is saved.";
+      };
+      img.onerror = () => { document.getElementById("letterMsg").textContent = "That picture could not be read."; };
+      img.src = URL.createObjectURL(f);
+    });
+    fillLetter();
+
     document.getElementById("btnAsraBackup").addEventListener("click", () => {
       if (window.parent === window) { asraBackupMsg("Backup works in the Android app."); return; }
       asraBackupMsg("Choose where to save the backup file.");
