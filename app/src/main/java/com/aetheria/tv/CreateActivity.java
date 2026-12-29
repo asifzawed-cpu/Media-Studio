@@ -47,6 +47,7 @@ public class CreateActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         web.addJavascriptInterface(new AetheriaSave(), "AetheriaSave");
+        web.addJavascriptInterface(new AsraAsk.Bridge(this), "AndroidAsk");
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {

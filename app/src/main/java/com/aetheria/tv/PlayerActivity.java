@@ -212,6 +212,7 @@ public class PlayerActivity extends Activity {
     private volatile boolean sharing;
     private final List<String> shareList = new ArrayList<>();
     private TextView shareBtn;
+    private TextView askBtn;
     private TextView titleText, clockText;   // file name and clock at the top; the clock toggles 12 / 24 hour
     private final Runnable clockTick = new Runnable() {
         @Override
@@ -332,6 +333,13 @@ public class PlayerActivity extends Activity {
         shareBtn = makeChip("📡", Gravity.TOP | Gravity.END);
         shareBtn.setOnClickListener(v -> toggleShare());
         root.addView(shareBtn);
+
+        // ASRA question box for the player (next to the lock, top left)
+        askBtn = makeChip("❔", Gravity.TOP | Gravity.START);
+        askBtn.setOnClickListener(v -> showAskDialog());
+        FrameLayout.LayoutParams askLp = (FrameLayout.LayoutParams) askBtn.getLayoutParams();
+        askLp.setMargins(dp(96), dp(24), 0, 0);
+        root.addView(askBtn);
 
         // File name (top, between the corner buttons) and the clock under it
         titleText = new TextView(this);
@@ -595,6 +603,7 @@ public class PlayerActivity extends Activity {
         boolean ui = show && !locked;
         if (bottomPanel != null) bottomPanel.setVisibility(ui ? View.VISIBLE : View.GONE);
         if (shareBtn != null) shareBtn.setVisibility(ui ? View.VISIBLE : View.GONE);
+        if (askBtn != null) askBtn.setVisibility(ui ? View.VISIBLE : View.GONE);
         lockBtn.setVisibility(show ? View.VISIBLE : View.GONE);
         if (titleText != null) titleText.setVisibility(show ? View.VISIBLE : View.GONE);
         if (clockText != null) clockText.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -1296,6 +1305,35 @@ public class PlayerActivity extends Activity {
     }
 
     /** Screen share: starts a small web server here. Another phone on the same Wi-Fi or on this phone's hotspot opens the address in a browser. */
+    /** ASRA question box for the player: asks the saved provider and shows the answer. */
+    private void showAskDialog() {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("Ask how to play, trim or share this video");
+        final TextView answerView = new TextView(this);
+        answerView.setTextSize(15);
+        answerView.setPadding(dp(8), dp(12), dp(8), dp(4));
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        box.addView(input);
+        box.addView(answerView);
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle("Ask ASRA (player)")
+                .setView(box)
+                .setPositiveButton("Ask", null)
+                .setNegativeButton("Close", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String q = input.getText().toString().trim();
+            if (q.isEmpty()) { answerView.setText("Type a question first."); return; }
+            answerView.setText("Thinking...");
+            AsraAsk.ask(this, "Video player",
+                    "Plays one video or photo full screen. Chips at the top: lock, ASRA, and share to the TV. Tap the screen to show the controls. Speed, brightness, volume and the clock are in the controls.",
+                    q, text -> answerView.setText(text));
+        }));
+        dlg.show();
+    }
+
     private void toggleShare() {
         if (locked) {
             showHint("🔒 Locked — tap 🔒 to unlock");

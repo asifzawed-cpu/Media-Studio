@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
         voice = new VoiceBridge(this, webView);
         webView.addJavascriptInterface(voice, "AndroidVoice");
         webView.addJavascriptInterface(new StreamService.Bridge(this), "AndroidStream");
+        webView.addJavascriptInterface(new AsraAsk.Bridge(this), "AndroidAsk");
         webView.loadUrl("file:///android_asset/index.html");
     }
 
