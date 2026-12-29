@@ -160,6 +160,7 @@
         if (/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(al)) lab = al.trim();
       }
       if (!lab) return;
+      if (NAV_STEP.test("Tap " + lab)) return;   // menus and layout taps move the screen: not offered
       if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;
       var k = lab.toLowerCase();
       if (seen[k]) return;
