@@ -78,6 +78,35 @@
     });
   }
 
+  /* ---------- actions: "Tap Photos", "Open Pictures" click the matching item on the screen ---------- */
+  function runAction(text) {
+    var m = String(text || "").trim().match(/^(?:please\s+)?(?:tap|open|click|press|select|choose|go to|show)\s+(.+)$/i);
+    if (!m) return false;
+    var target = m[1].replace(/[?.!]+$/, "");
+    var lk = target.match(/\blike\s+(.+)$/i);
+    if (lk) target = lk[1].split(/,| or | and /i)[0];
+    target = target.replace(/^(the|a|an|your|any)\s+/i, "")
+      .replace(/\s+(folder|chip|tile|button|tab|option|icon|link|file)$/i, "").trim();
+    if (!target || target.length > 30) return false;
+    var want = target.toLowerCase();
+    var exact = null, part = null, partLen = 1e9;
+    Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],[data-title],li,div"), function (e) {
+      if (e.closest && e.closest("#asraLetter")) return;
+      var r = e.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) return;
+      var cs = getComputedStyle(e);
+      if (cs.display === "none" || cs.visibility === "hidden" || e.disabled) return;
+      var tx = (e.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (!tx) return;
+      if (tx === want) { if (!exact) exact = e; }
+      else if (tx.indexOf(want) >= 0 && tx.length < partLen && tx.length < 120) { part = e; partLen = tx.length; }
+    });
+    var hit = exact || part;
+    if (!hit) return false;
+    hit.click();
+    return true;
+  }
+
   /* ---------- suggestions: most used first, then keyword match on the question ---------- */
   function words(s) { return String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; }); }
   function suggestions() {
@@ -101,7 +130,10 @@
       b.type = "button";
       b.className = "lb-tip";
       b.textContent = t;
-      b.onclick = function () { el.input.value = t; send(); };
+      b.onclick = function () {
+        if (runAction(t)) { setStatus("Done: " + t); return; }
+        el.input.value = t; send();
+      };
       el.sugg.appendChild(b);
     });
   }
@@ -171,7 +203,10 @@
         b.type = "button";
         b.className = "lb-tip lb-edit";
         b.textContent = hasCmd ? "APPLY  " + e.replace(/\{[\s\S]*\}/, "").trim() : clean;
-        b.onclick = function () { apply(clean); };
+        b.onclick = function () {
+          if (!hasCmd && runAction(clean)) { setStatus("Done: " + clean); return; }
+          apply(clean);
+        };
         el.edits.appendChild(b);
       });
     }).catch(function (e) {
