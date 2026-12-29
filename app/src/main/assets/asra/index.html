@@ -806,6 +806,30 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
                 <option value="welcome">Sci-fi welcome to the future</option>
               </select>
             </label>
+            <label class="field">Frame
+              <select id="letterFrame">
+                <option value="classic">Classic gold</option>
+                <option value="rose">Rose floral</option>
+                <option value="dotted">Dotted red</option>
+                <option value="deco">Art deco</option>
+                <option value="neon">Neon glow</option>
+                <option value="wave">Wave blue</option>
+                <option value="plain">Plain</option>
+              </select>
+            </label>
+            <label class="field">Title text (one line, optional)
+              <input id="letterText" type="text" maxlength="40" placeholder="e.g. Welcome to the future" />
+            </label>
+            <label class="field">Title font
+              <select id="letterFont">
+                <option value="default">Default</option>
+                <option value="mono">Mono</option>
+                <option value="serif">Serif</option>
+                <option value="display">Bold display</option>
+                <option value="script">Script</option>
+                <option value="wide">Wide future</option>
+              </select>
+            </label>
             <label class="field">Picture in the top-left corner
               <select id="letterFace">
                 <option value="anime">Anime (ASRA's face)</option>
@@ -1565,10 +1589,16 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     function fillLetter() {
       document.getElementById("letterStyle").value = cfg.letterStyle || "king";
       document.getElementById("letterFace").value = cfg.letterFace || "anime";
+      document.getElementById("letterFrame").value = cfg.letterFrame || "classic";
+      document.getElementById("letterFont").value = cfg.letterFont || "default";
+      document.getElementById("letterText").value = cfg.letterText || "";
       document.getElementById("letterMsg").textContent = cfg.letterImg ? "Your picture is saved." : "";
     }
     document.getElementById("letterStyle").addEventListener("change", (e) => { cfg.letterStyle = e.target.value; saveCfg(); });
     document.getElementById("letterFace").addEventListener("change", (e) => { cfg.letterFace = e.target.value; saveCfg(); });
+    document.getElementById("letterFrame").addEventListener("change", (e) => { cfg.letterFrame = e.target.value; saveCfg(); });
+    document.getElementById("letterFont").addEventListener("change", (e) => { cfg.letterFont = e.target.value; saveCfg(); });
+    document.getElementById("letterText").addEventListener("change", (e) => { cfg.letterText = e.target.value.trim(); saveCfg(); });
     document.getElementById("letterUpload").addEventListener("change", (e) => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
