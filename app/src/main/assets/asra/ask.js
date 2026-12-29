@@ -198,11 +198,39 @@
     t.style.fontSize = size + "px";
     while (t.scrollWidth > t.clientWidth && size > 11) { size -= 1; t.style.fontSize = size + "px"; }
   }
+  // Puts the bubble next to ASRA's face, with a thought-bubble tail pointing to it
+  function place() {
+    var f = document.getElementById("jarvisFloat") || document.getElementById("asraAskFace");
+    var r = f ? f.getBoundingClientRect() : { left: innerWidth - 70, top: innerHeight - 150, width: 56, height: 56, right: innerWidth - 14, bottom: innerHeight - 94 };
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var pw = Math.min(340, innerWidth - 24);
+    var ph = Math.min(el.panel.offsetHeight || 380, innerHeight - 40);
+    var above = cy > innerHeight / 2;
+    var left = Math.max(12, Math.min(cx - pw / 2, innerWidth - pw - 12));
+    var top = above ? r.top - 30 - ph : r.bottom + 30;
+    top = Math.max(12, Math.min(top, innerHeight - ph - 12));
+    el.panel.style.width = pw + "px";
+    el.panel.style.left = left + "px";
+    el.panel.style.top = top + "px";
+    el.panel.style.transformOrigin = ((cx - left) / pw * 100) + "% " + (above ? "100%" : "0%");
+    var ax = Math.max(left + 30, Math.min(cx, left + pw - 30));
+    var ay = above ? top + ph : top;
+    var tx = cx, ty = above ? r.top : r.bottom;
+    var t1 = { x: ax + (tx - ax) * 0.4, y: ay + (ty - ay) * 0.4, d: 14 };
+    var t2 = { x: ax + (tx - ax) * 0.72, y: ay + (ty - ay) * 0.72, d: 8 };
+    [[el.t1, t1], [el.t2, t2]].forEach(function (pair) {
+      pair[0].style.width = pair[1].d + "px";
+      pair[0].style.height = pair[1].d + "px";
+      pair[0].style.left = (pair[1].x - pair[1].d / 2) + "px";
+      pair[0].style.top = (pair[1].y - pair[1].d / 2) + "px";
+    });
+  }
+
   function open() {
     if (!built) return;
     applyLook();
     el.box.hidden = false;
-    requestAnimationFrame(function () { requestAnimationFrame(function () { el.box.classList.add("open"); fitTitle(); }); });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { place(); el.box.classList.add("open"); fitTitle(); }); });
     renderSuggestions();
     setTimeout(function () { el.input.focus(); }, 480);
   }
@@ -278,6 +306,20 @@
       "#asraLetter.style-welcome .lb-title{font-size:15px;letter-spacing:.2em;text-shadow:0 0 12px #00f0ff}",
       "#asraLetter.style-welcome .lb-panel{border-color:#ffd166;box-shadow:0 0 26px rgba(255,209,102,.3)}",
       "#asraLetter.style-welcome .lb-head{color:#ffd166}",
+      /* small thought-bubble popover, placed next to ASRA's face */
+      "#asraLetter{display:block;background:transparent}",
+      "#asraLetter .lb-bar{display:none}",
+      "#asraLetter .lb-panel{position:absolute;left:0;top:0;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:22px 22px 12px;max-height:min(58vh,380px);overflow:auto;border-radius:28px!important;transform:scale(.6);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}",
+      "#asraLetter.open .lb-panel{opacity:1;transform:scale(1)}",
+      "#asraLetter .lb-grip{margin:12px -22px -12px}",
+      "#asraLetter .lb-tl{position:absolute;border-radius:50%;background:rgba(6,20,34,.96);border:1px solid rgba(0,240,255,.6);box-shadow:0 0 10px rgba(0,240,255,.3);display:none;box-sizing:border-box}",
+      "#asraLetter.open .lb-tl{display:block}",
+      "#asraLetter.frame-classic .lb-tl{border-color:#d4a64a}",
+      "#asraLetter.frame-rose .lb-tl{border-color:#f2b8b5}",
+      "#asraLetter.frame-dotted .lb-tl{border-color:#ff5a5a}",
+      "#asraLetter.frame-deco .lb-tl{border-color:#c9a227}",
+      "#asraLetter.frame-neon .lb-tl{border-color:#00f0ff}",
+      "#asraLetter.frame-wave .lb-tl{border-color:#4f6cff}",
       "#asraAskFace{position:fixed;z-index:9000;width:56px;height:56px;border-radius:50%;padding:0;border:2px solid rgba(0,240,255,.7);background:#04131c;box-shadow:0 0 14px rgba(0,240,255,.45);touch-action:none;overflow:hidden}",
       "#asraAskFace img{width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none;-webkit-user-drag:none}"
     ].join("");
@@ -375,6 +417,13 @@
     }
     grip.addEventListener("pointerup", endResize);
     grip.addEventListener("pointercancel", endResize);
+    el.panel = panel;
+    el.t1 = document.createElement("div");
+    el.t1.className = "lb-tl";
+    el.t2 = document.createElement("div");
+    el.t2.className = "lb-tl";
+    box.appendChild(el.t1);
+    box.appendChild(el.t2);
     box.appendChild(panel);
     box.addEventListener("click", function (e) { if (e.target === box) close(); });
     document.body.appendChild(box);
