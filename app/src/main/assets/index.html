@@ -10363,6 +10363,15 @@
 <script src="asra/ask.js"></script>
 <script>
   // Opens a type chip of the All files view (Photos, Video...). That chip opens the timeline.
+  window.asraOpenMenuItem = function (title, adv) {
+    var hdr = function () { return document.querySelector('.menu-acc-header[data-title="' + title + '"]'); };
+    var h = hdr();
+    if (!h || !h.offsetParent) { var m = document.getElementById('menuBtn'); if (m) m.click(); }
+    setTimeout(function () {
+      var h2 = hdr(); if (h2) h2.click();
+      if (adv) setTimeout(function () { var it = document.querySelector('[data-adv="' + adv + '"]'); if (it) it.click(); }, 600);
+    }, 500);
+  };
   window.asraOpenChip = function (chip) {
     var go = function () {
       var c = document.querySelector('#filterChips [data-chip="' + chip + '"]');
@@ -10381,6 +10390,6 @@
     setTimeout(go, 900);
   };
 </script>
-<script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"go": function () { asraOpenChip("image"); }, "hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
+<script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"go": function () { asraOpenChip("image"); setTimeout(function () { var b = document.getElementById("filterTimelineBtn"); if (b && !b.hidden && b.title === "Timeline") b.click(); }, 1500); }, "hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager"); }, "hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager", "stream"); }, "hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
 </body>
 </html>
