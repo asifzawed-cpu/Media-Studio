@@ -137,7 +137,8 @@
       if (e.children.length > 3 || !isTappable(e)) return;
       var raw = (e.textContent || "").replace(/\s+/g, " ").trim();
       var lab = raw.split(/\d|\u00b7|\(/)[0].trim();
-      if (lab.length < 2 || lab.length > 25) return;
+      // Plain names only: no icons, arrows, symbols or sort/menu labels
+      if (!/^[A-Za-z][A-Za-z '\-&]{1,24}$/.test(lab)) return;
       if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;   // the not-to-do list (on by default)
       var k = lab.toLowerCase();
       if (seen[k]) return;
@@ -330,7 +331,7 @@
     el.box.hidden = false;
     requestAnimationFrame(function () { requestAnimationFrame(function () { place(); el.box.classList.add("open"); fitTitle(); }); });
     renderSuggestions();
-    setTimeout(function () { el.input.focus(); }, 480);
+    // no auto-focus: the keyboard would cover the panel
   }
   function close() {
     el.box.classList.remove("open");
@@ -357,6 +358,8 @@
       "#asraLetter .lb-chips button,#asraLetter .lb-tip{border:1px solid rgba(0,240,255,.35);background:rgba(0,240,255,.06);color:#bff6ff;border-radius:8px;padding:8px 10px;min-height:38px;text-align:left}",
       "#asraLetter .lb-chips button[aria-pressed=true]{border-color:#ffd166;color:#ffd166;box-shadow:0 0 10px rgba(255,209,102,.35)}",
       "#asraLetter .lb-sugg,#asraLetter .lb-edits{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
+      "#asraLetter .lb-sugg{flex-direction:row;flex-wrap:wrap;gap:6px}",
+      "#asraLetter .lb-sugg .lb-tip{width:auto;min-height:0;padding:4px 10px;font-size:12px;line-height:1.3;border-radius:999px;text-align:center}",
       "#asraLetter .lb-auto{font:800 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;text-align:center;border-color:rgba(0,240,255,.8)!important;color:#00f0ff!important;margin-bottom:6px}",
       "#asraLetter .lb-edit{border-color:rgba(255,209,102,.55);color:#ffe9b0}",
       "#asraLetter textarea{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;border:1px solid rgba(0,240,255,.4);background:#020a14;color:#d7f7ff;padding:10px;font:inherit;outline:none}",
