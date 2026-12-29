@@ -196,7 +196,7 @@
 
   // Runs the safe on-screen steps one after another, keeping the panel open
   // Layout and menu taps change the screen, so run-all never uses them
-  var NAV_STEP = /^tap (menu|show top bar|minimize top bar|previous|next|fullscreen|back to folder|select folder)$/i;
+  var NAV_STEP = /^tap (menu|show top bar|minimize top bar|previous|next|fullscreen|back|back to folder|select folder|how to use|open asra assistant|show as details)$/i;
   function autoRun() {
     var done = {}, n = 0, before = {};
     screenSteps().forEach(function (t) { before[t] = 1; });
@@ -208,6 +208,8 @@
       n += 1;
       runAction(next);
       setTimeout(function () {
+        // A file, player or outside page took over the screen: stop at once
+        if (document.hidden || !document.hasFocus()) { setStatus("Stopped: another app or page opened."); renderSuggestions(); return; }
         // If the screen changed (a menu or another view opened), stop instead of tapping on
         var now = screenSteps(), same = now.filter(function (t) { return before[t]; }).length;
         var total = Object.keys(before).length;
@@ -585,6 +587,7 @@
     document.body.appendChild(box);
     // Any tap outside the letter closes it; the list behind keeps scrolling (touches pass through)
     document.addEventListener("click", function (e) {
+      if (!e.isTrusted) return;   // the panel's own step taps are not a tap on the screen
       if (!el.box.classList.contains("open") || el.box.contains(e.target)) return;
       if (e.target.closest && e.target.closest("#jarvisFloat,#asraAskFace")) return;   // the icon toggles it
       e.stopPropagation(); e.preventDefault();
