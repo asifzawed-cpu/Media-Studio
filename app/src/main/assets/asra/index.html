@@ -830,6 +830,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
                 <option value="wide">Wide future</option>
               </select>
             </label>
+            <label class="field" style="flex-direction:row;align-items:center;gap:8px;">
+              <input id="letterNotToDo" type="checkbox" /> Not-to-do list for suggestions (no delete, move, copy, zip, rename, share, backup, restore or stop)
+            </label>
             <label class="field">Picture in the top-left corner
               <select id="letterFace">
                 <option value="anime">Anime (ASRA's face)</option>
@@ -1596,6 +1599,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     }
     document.getElementById("letterStyle").addEventListener("change", (e) => { cfg.letterStyle = e.target.value; saveCfg(); });
     document.getElementById("letterFace").addEventListener("change", (e) => { cfg.letterFace = e.target.value; saveCfg(); });
+    document.getElementById("letterNotToDo").checked = cfg.askNotToDo !== false;
+    document.getElementById("letterNotToDo").addEventListener("change", (e) => { cfg.askNotToDo = e.target.checked; saveCfg(); });
     document.getElementById("letterFrame").addEventListener("change", (e) => { cfg.letterFrame = e.target.value; saveCfg(); });
     document.getElementById("letterFont").addEventListener("change", (e) => { cfg.letterFont = e.target.value; saveCfg(); });
     document.getElementById("letterText").addEventListener("change", (e) => { cfg.letterText = e.target.value.trim(); saveCfg(); });

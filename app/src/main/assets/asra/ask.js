@@ -91,11 +91,7 @@
     var want = target.toLowerCase();
     var exact = null, part = null, partLen = 1e9;
     Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],[data-title],li,div"), function (e) {
-      if (e.closest && e.closest("#asraLetter")) return;
-      var r = e.getBoundingClientRect();
-      if (r.width < 8 || r.height < 8) return;
-      var cs = getComputedStyle(e);
-      if (cs.display === "none" || cs.visibility === "hidden" || e.disabled) return;
+      if (!isTappable(e)) return;
       var tx = (e.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
       if (!tx) return;
       if (tx === want) { if (!exact) exact = e; }
@@ -123,19 +119,69 @@
     scored.sort(function (a, b) { return b.score - a.score; });
     return scored.slice(0, 4).map(function (x) { return x.t; });
   }
+  // Steps that are on the screen right now (buttons, chips, folder names).
+  // Destructive or sensitive items are never offered.
+  function isTappable(e) {
+    if (e.closest && e.closest("#asraLetter")) return false;
+    var r = e.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return false;
+    var cs = getComputedStyle(e);
+    if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0" || e.disabled) return false;
+    if (!e.offsetParent && cs.position !== "fixed") return false;   // inside a closed menu or hidden page
+    return true;
+  }
+  var BAD_STEP = /(delete|bin|trash|recycle|remove|move|copy|zip|rename|share|backup|restore|format|clear|reset|stream|stop|start|sign|buy|pay|log|upload|export|save|send|cancel|hide|lock|restart|close|ask|setting|help)/i;
+  function screenSteps() {
+    var out = [], seen = {};
+    Array.prototype.forEach.call(document.querySelectorAll("button,[role=button],a,[data-name],li,div"), function (e) {
+      if (e.children.length > 3 || !isTappable(e)) return;
+      var raw = (e.textContent || "").replace(/\s+/g, " ").trim();
+      var lab = raw.split(/\d|\u00b7|\(/)[0].trim();
+      if (lab.length < 2 || lab.length > 25) return;
+      if (readCfg().askNotToDo !== false && BAD_STEP.test(lab)) return;   // the not-to-do list (on by default)
+      var k = lab.toLowerCase();
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push("Tap " + lab);
+    });
+    return out.slice(0, 6);
+  }
   function renderSuggestions() {
     el.sugg.innerHTML = "";
-    suggestions().forEach(function (t) {
+    var list = [], seenT = {};
+    screenSteps().concat(suggestions()).forEach(function (t) {
+      if (seenT[t]) return;
+      seenT[t] = 1;
+      list.push(t);
+    });
+    list.slice(0, 6).forEach(function (t) {
       var b = document.createElement("button");
       b.type = "button";
       b.className = "lb-tip";
       b.textContent = t;
       b.onclick = function () {
-        if (runAction(t)) { setStatus("Done: " + t); return; }
+        if (runAction(t)) { setStatus("Done: " + t); setTimeout(renderSuggestions, 800); return; }
         el.input.value = t; send();
       };
       el.sugg.appendChild(b);
     });
+  }
+
+  // Runs the safe on-screen steps one after another, keeping the panel open
+  function autoRun() {
+    var done = {}, n = 0;
+    function step() {
+      if (n >= 5) { setStatus("Stopped after 5 steps."); renderSuggestions(); return; }
+      // Run-all always stays safe, whatever the option says
+      var next = screenSteps().filter(function (t) { return !done[t] && !BAD_STEP.test(t); })[0];
+      if (!next) { setStatus("Finished: no more safe steps on this screen."); renderSuggestions(); return; }
+      done[next] = 1;
+      n += 1;
+      runAction(next);
+      setStatus("Step " + n + ": " + next);
+      setTimeout(function () { renderSuggestions(); step(); }, 900);
+    }
+    step();
   }
 
   /* ---------- answer rendering ---------- */
@@ -311,6 +357,7 @@
       "#asraLetter .lb-chips button,#asraLetter .lb-tip{border:1px solid rgba(0,240,255,.35);background:rgba(0,240,255,.06);color:#bff6ff;border-radius:8px;padding:8px 10px;min-height:38px;text-align:left}",
       "#asraLetter .lb-chips button[aria-pressed=true]{border-color:#ffd166;color:#ffd166;box-shadow:0 0 10px rgba(255,209,102,.35)}",
       "#asraLetter .lb-sugg,#asraLetter .lb-edits{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
+      "#asraLetter .lb-auto{font:800 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;text-align:center;border-color:rgba(0,240,255,.8)!important;color:#00f0ff!important;margin-bottom:6px}",
       "#asraLetter .lb-edit{border-color:rgba(255,209,102,.55);color:#ffe9b0}",
       "#asraLetter textarea{width:100%;box-sizing:border-box;min-height:64px;border-radius:10px;border:1px solid rgba(0,240,255,.4);background:#020a14;color:#d7f7ff;padding:10px;font:inherit;outline:none}",
       "#asraLetter textarea:focus{box-shadow:0 0 12px rgba(0,240,255,.35)}",
@@ -436,6 +483,12 @@
     body.className = "lb-body";
     panel.appendChild(body);
     if (order.length > 1) body.appendChild(el.chips);
+    el.auto = document.createElement("button");
+    el.auto.type = "button";
+    el.auto.className = "lb-tip lb-auto";
+    el.auto.textContent = "RUN THE NEXT STEPS";
+    el.auto.onclick = autoRun;
+    body.appendChild(el.auto);
     body.appendChild(el.sugg);
     body.appendChild(el.input);
     body.appendChild(go);
