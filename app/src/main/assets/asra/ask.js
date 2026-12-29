@@ -366,6 +366,7 @@
 
   function open() {
     if (!built) return;
+    if (el.box.classList.contains("open")) { close(); return; }   // the ASRA icon toggles it
     applyLook();
     el.box.hidden = false;
     requestAnimationFrame(function () { requestAnimationFrame(function () { place(); el.box.classList.add("open"); fitTitle(); }); });
@@ -379,9 +380,10 @@
 
   function build() {
     var css = [
-      "#asraLetter{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,sans-serif;color:#d7f7ff}",
+      "#asraLetter{position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;font:14px/1.45 system-ui,sans-serif;color:#d7f7ff;pointer-events:none}",
+      "#asraLetter .lb-panel{pointer-events:auto}",
       "#asraLetter[hidden]{display:none}",
-      "#asraLetter .lb-bar{position:absolute;left:0;right:0;height:50%;background:#000;transition:transform .5s cubic-bezier(.7,0,.2,1)}",
+      "#asraLetter .lb-bar{position:absolute;left:0;right:0;height:50%;background:#000;pointer-events:none;transition:transform .5s cubic-bezier(.7,0,.2,1)}",
       "#asraLetter .lb-bar.top{top:0}#asraLetter .lb-bar.bot{bottom:0}",
       "#asraLetter.open .lb-bar.top{transform:translateY(-100%)}#asraLetter.open .lb-bar.bot{transform:translateY(100%)}",
       "#asraLetter .lb-panel{position:relative;width:calc(100% - 20px);max-width:520px;max-height:76vh;overflow:auto;padding:14px;box-sizing:border-box;",
@@ -580,8 +582,14 @@
     box.appendChild(el.t1);
     box.appendChild(el.t2);
     box.appendChild(panel);
-    box.addEventListener("click", function (e) { if (e.target === box) close(); });
     document.body.appendChild(box);
+    // Any tap outside the letter closes it; the list behind keeps scrolling (touches pass through)
+    document.addEventListener("click", function (e) {
+      if (!el.box.classList.contains("open") || el.box.contains(e.target)) return;
+      if (e.target.closest && e.target.closest("#jarvisFloat,#asraAskFace")) return;   // the icon toggles it
+      e.stopPropagation(); e.preventDefault();
+      close();
+    }, true);
     el.box = box;
     built = true;
     if (order.length) setFeature(order[0]);
