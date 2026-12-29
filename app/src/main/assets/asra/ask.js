@@ -161,13 +161,17 @@
         else say.push(line);
       });
       typeOut(say.join(" ") || text || "No answer came back.");
+      var fe = features[current] || {};
       edits.slice(0, 3).forEach(function (e) {
+        var hasCmd = !!(fe.run && /\{/.test(e));
+        // Without a runner, show the words only (never the raw JSON); skip lines with no words
+        var clean = hasCmd ? e : e.replace(/\{[\s\S]*\}/g, "").replace(/\s+/g, " ").trim();
+        if (!clean) return;
         var b = document.createElement("button");
         b.type = "button";
         b.className = "lb-tip lb-edit";
-        var hasCmd = !!(f.run && /\{/.test(e));
-        b.textContent = hasCmd ? "APPLY  " + e.replace(/\{[\s\S]*\}/, "").trim() : e;
-        b.onclick = function () { apply(e); };
+        b.textContent = hasCmd ? "APPLY  " + e.replace(/\{[\s\S]*\}/, "").trim() : clean;
+        b.onclick = function () { apply(clean); };
         el.edits.appendChild(b);
       });
     }).catch(function (e) {
@@ -322,9 +326,10 @@
       /* small thought-bubble popover, placed next to ASRA's face */
       "#asraLetter{display:block;background:transparent}",
       "#asraLetter .lb-bar{display:none}",
-      "#asraLetter .lb-panel{position:absolute;left:0;top:0;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:22px 22px 12px;max-height:min(58vh,380px);overflow:auto;border-radius:28px!important;transform:scale(.6);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}",
+      "#asraLetter .lb-panel{position:absolute;left:0;top:0;width:340px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:22px 22px 12px;max-height:min(58vh,380px);overflow:visible;display:flex;flex-direction:column;border-radius:28px!important;transform:scale(.6);opacity:0;transition:opacity .25s,transform .35s cubic-bezier(.2,.8,.2,1)}",
       "#asraLetter.open .lb-panel{opacity:1;transform:scale(1)}",
-      "#asraLetter .lb-grip{margin:12px -22px -12px}",
+      "#asraLetter .lb-grip{margin:12px -22px -12px;flex-shrink:0}",
+      "#asraLetter .lb-body{flex:1 1 auto;min-height:0;overflow:auto;padding:2px 4px 2px 0}",
       "#asraLetter .lb-tl{position:absolute;border-radius:50%;background:rgba(6,20,34,.96);border:1px solid rgba(0,240,255,.6);box-shadow:0 0 10px rgba(0,240,255,.3);display:none;box-sizing:border-box}",
       "#asraLetter.open .lb-tl{display:block}",
       "#asraLetter.frame-classic .lb-tl{border-color:#d4a64a}",
@@ -392,12 +397,15 @@
     el.edits.className = "lb-edits";
 
     panel.appendChild(head);
-    if (order.length > 1) panel.appendChild(el.chips);
-    panel.appendChild(el.sugg);
-    panel.appendChild(el.input);
-    panel.appendChild(go);
-    panel.appendChild(el.answer);
-    panel.appendChild(el.edits);
+    var body = document.createElement("div");
+    body.className = "lb-body";
+    panel.appendChild(body);
+    if (order.length > 1) body.appendChild(el.chips);
+    body.appendChild(el.sugg);
+    body.appendChild(el.input);
+    body.appendChild(go);
+    body.appendChild(el.answer);
+    body.appendChild(el.edits);
 
     // Resize grip at the bottom: press and drag up or down to change the panel height
     var grip = document.createElement("div");
