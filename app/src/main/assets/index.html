@@ -1622,9 +1622,9 @@
     .pk-bubble { position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 14px; white-space: nowrap; font: 600 12px/1.2 system-ui, sans-serif; color: #eafcff; background: rgba(4,14,26,.92); border: 1px solid rgba(0,240,255,.6); box-shadow: 0 0 12px rgba(0,240,255,.4); pointer-events: none; opacity: 0; transition: opacity .2s; z-index: 2; }
     .pk-bubble::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 50%; background: rgba(0,240,255,.6); box-shadow: 0 10px 0 -2px rgba(0,240,255,.4); }
     .pk-bubble.show { opacity: 1; }
-    .pk-bubble-top { position: fixed; bottom: auto; transform: translate(-50%, -100%); z-index: 345; width: 150px; height: 104px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; font-size: 14px; pointer-events: none; }
+    .pk-bubble-top { position: fixed; bottom: auto; transform: translate(-50%, -100%); z-index: 345; width: 150px; height: 104px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; font-size: 14px; pointer-events: none; white-space: normal; }
     .pk-bubble-top .pk-cloud { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px rgba(0,240,255,.75)); }
-    .pk-bubble-top .pk-txt { position: absolute; left: 0; right: 0; top: 0; height: 81%; display: flex; align-items: center; justify-content: center; padding: 0 4px; overflow: hidden; text-align: center; color: #eafcff; font-weight: 600; line-height: 1.15; }
+    .pk-bubble-top .pk-txt { position: absolute; left: -8%; right: -8%; top: 0; height: 81%; display: flex; align-items: center; justify-content: center; padding: 0 3px; text-align: center; color: #eafcff; font-weight: 600; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
     .piano-key.cine ~ .pk-bubble-top .pk-cloud, .pk-bubble-top.magenta .pk-cloud { filter: drop-shadow(0 0 6px rgba(255,0,200,.75)); }
     .piano-key.cine .pk-bubble { border-color: rgba(255,0,200,.7); box-shadow: 0 0 12px rgba(255,0,200,.45); }
     #pianoBar[hidden] { display: none; }
@@ -10449,7 +10449,7 @@
         // The cloud is the same width as the key it belongs to
         pkBubble.style.width = r.width + 'px';
         pkBubble.style.height = (r.width * 104 / 150) + 'px';
-        pkBubble.style.fontSize = Math.max(10, r.width * 0.15) + 'px';
+        pkBubble.style.fontSize = Math.max(9, r.width * 0.125) + 'px';
         pkBubble.style.left = (r.left + r.width / 2) + 'px';
         pkBubble.style.top = (r.top - 12) + 'px';
         pkBubble.classList.add('show');
@@ -10460,6 +10460,9 @@
       $p('pKeyAdv').addEventListener('click', () => keyBubble($p('pKeyAdv'), 'Advanced File manager'));
       $p('pKeyCine').addEventListener('click', () => keyBubble($p('pKeyCine'), 'Video editor'));
       $p('pKeySearch').addEventListener('click', () => keyBubble($p('pKeySearch'), 'Search'));
+      // On app open: flash each key's 💭 in turn (2 s each) so the user sees all five
+      [['pKeyFolders', 'Gallery'], ['pKeyAdv', 'Advanced File manager'], ['pKeyAsra', 'ASRA AI'], ['pKeyCine', 'Video editor'], ['pKeySearch', 'Search']]
+        .forEach(([id, title], i) => setTimeout(() => { const k = document.getElementById(id); if (k) keyBubble(k, title); }, 900 + i * 2300));
       $p('pKeyFolders').onclick = () => { const f = document.querySelector('.fg-all'); if (f) f.click(); };
       $p('pKeyAdv').onclick = () => { if (window.asraOpenMenuItem) asraOpenMenuItem('🧰 Advanced Gallery Manager'); };
       $p('pKeyCine').onclick = () => { const v = document.getElementById('drawerCreateVideoBtn'); if (v) v.click(); };
