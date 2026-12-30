@@ -3075,7 +3075,7 @@
           timer = setTimeout(() => {
             const n = taps;
             taps = 0;
-            if (n === 1) { $('pianoBar').hidden = false; if (window.AsraAsk) AsraAsk.open(); else sendToJarvis({ type: 'control', action: 'mic' }); }
+            if (n === 1) { if (window.AsraAsk) AsraAsk.open(); else sendToJarvis({ type: 'control', action: 'mic' }); }
             else if (n === 2) openJarvis();
           }, 330);
         });
@@ -10100,7 +10100,6 @@
     $('propsCloseBtn').onclick = () => { $('propsOverlay').hidden = true; };
     $('propsOverlay').addEventListener('click', e => { if (e.target === $('propsOverlay')) $('propsOverlay').hidden = true; });
     // Bottom key bar: shown with the ASRA letter on a single tap of the ASRA icon, hidden again when the letter closes
-    window.addEventListener('asra-letter-close', () => { const pb = $('pianoBar'); if (pb) pb.hidden = true; });
     $('trayPropsBtn').onclick = () => {
       $('deleteActionDropdown').classList.remove('open');
       const latest = [...state.selectedIndices].pop();
@@ -10532,7 +10531,7 @@
   };
 </script>
 <script>AsraAsk.init({features: {"Gallery": {"hint": "Browse folders and files. Tap to open a photo, video, document or folder. Press and hold a file or folder for actions: move, copy, zip, rename, share or delete. Delete moves items to the hidden bin.", "tips": ["How do I open a photo or video?", "How do I see only photos?", "How do I go back to the folder list?"]}, "Timeline": {"go": function () { asraOpenChip("image"); setTimeout(function () { var b = document.getElementById("filterTimelineBtn"); if (b && !b.hidden && b.title === "Timeline") b.click(); }, 1500); }, "hint": "Timeline shows the newest 50 files of the chip you tap straight away, and the rest load in the background with a progress panel. Double tap a photo or video to open it.", "tips": ["How does the timeline load files?", "How do I open a video from the timeline?", "Why is the timeline loading slowly?"]}, "Folders": {"hint": "Folder tray: move, copy, zip, rename and delete folders and files. Deleted items go to the hidden bin, which is never opened. The list refreshes after each action.", "tips": ["How do I move a file to another folder?", "How do I restore a deleted file?", "How do I zip a folder?"]}, "Advanced": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager"); }, "hint": "Advanced Gallery Manager: backup and restore, Video Creator (CineFrame Studio), streaming to the TV on the same Wi-Fi or hotspot, and ASRA learning backup.", "tips": ["How do I make a video in CineFrame?", "How do I back up ASRA's learning?", "How do I stream to my TV?"]}, "Streaming": {"go": function () { asraOpenMenuItem("🧰 Advanced Gallery Manager", "stream"); }, "hint": "Streams the phone's storage to the TV on the same Wi-Fi or hotspot. It keeps running with the screen off. Stop it from the notification.", "tips": ["How do I start streaming to the TV?", "How do I stop streaming?", "Will streaming keep working with the screen off?"]}}});</script>
-  <div id="pianoBar" role="toolbar" aria-label="Quick keys" hidden>
+  <div id="pianoBar" role="toolbar" aria-label="Quick keys">
     <button class="piano-key" type="button" id="pKeyFolders" title="All folders" aria-label="All folders"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/><path d="M3 12h18"/></svg></button>
     <button class="piano-key" type="button" id="pKeyAdv" title="Advanced Gallery Manager" aria-label="Advanced Gallery Manager"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5.5h6V8M3 13.5h18"/></svg></button>
     <button class="piano-key mid" type="button" id="pKeyAsra" title="ASRA: tap for mic, double tap to open" aria-label="ASRA"><img alt="" id="pKeyAsraImg"></button>

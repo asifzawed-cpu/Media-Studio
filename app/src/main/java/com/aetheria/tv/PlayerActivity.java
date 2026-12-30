@@ -333,16 +333,13 @@ public class PlayerActivity extends Activity {
         lockLp.leftMargin = dp(12);
         lockLp.rightMargin = 0;
         root.addView(lockBtn);
-        shareBtn = makeChip("📡", Gravity.TOP | Gravity.END);
-        shareBtn.setOnClickListener(v -> toggleShare());
-        root.addView(shareBtn);
 
         // ASRA question box for the player (next to the lock, top left)
-        askBtn = makeChip("AI shift", Gravity.TOP | Gravity.END);
+        askBtn = makeChip("AI", Gravity.TOP | Gravity.END);
         askBtn.setOnClickListener(v -> showAskDialog());
         FrameLayout.LayoutParams askLp = (FrameLayout.LayoutParams) askBtn.getLayoutParams();
         askLp.gravity = Gravity.TOP | Gravity.END;
-        askLp.setMargins(0, dp(24), dp(150), 0);   // just left of the share icon
+        askLp.setMargins(0, dp(24), dp(24), 0);   // top right
         root.addView(askBtn);
 
         // File name (top, between the corner buttons) and the clock under it
@@ -357,7 +354,7 @@ public class PlayerActivity extends Activity {
         titleText.setPadding(20, 8, 20, 8);
         FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        titleLp.setMargins(dp(96), dp(24), dp(150), 0);   // on the row with the lock, right of it
+        titleLp.setMargins(dp(96), dp(24), dp(110), 0);   // on the row with the lock, right of it
         titleText.setLayoutParams(titleLp);
         root.addView(titleText);
 
@@ -606,7 +603,6 @@ public class PlayerActivity extends Activity {
         uiVisible = show;
         boolean ui = show && !locked;
         if (bottomPanel != null) bottomPanel.setVisibility(ui ? View.VISIBLE : View.GONE);
-        if (shareBtn != null) shareBtn.setVisibility(ui ? View.VISIBLE : View.GONE);
         if (askBtn != null) askBtn.setVisibility(ui ? View.VISIBLE : View.GONE);
         lockBtn.setVisibility(show ? View.VISIBLE : View.GONE);
         if (titleText != null) titleText.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -1403,7 +1399,7 @@ public class PlayerActivity extends Activity {
         box.addView(send);
 
         // Panel sits under the AI shift button, top right
-        int panelW = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32));
+        int panelW = Math.min(dp(300), getResources().getDisplayMetrics().widthPixels - dp(32));
         android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(
                 panelW, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         blp.setMargins(0, dp(84), dp(16), 0);
