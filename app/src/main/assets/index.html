@@ -4885,14 +4885,14 @@
     // Puts the actions menu beside the latest selected tile: left or right of it, 50% of the screen wide, on the side with more room
     function placeTrayBarNearSelection(bar, idx) {
       bar.style.top = ''; bar.style.bottom = ''; bar.style.left = ''; bar.style.right = ''; bar.style.maxHeight = ''; bar.style.transform = ''; bar.style.width = ''; bar.style.maxWidth = '';
-      const tile = idx == null ? null : document.querySelector(`.filter-tile[data-idx="${idx}"]`);
+      const tile = idx == null ? null : [...document.querySelectorAll(`.filter-tile[data-idx="${idx}"], .tray-cell[data-idx="${idx}"]`)].find(t => t.getBoundingClientRect().width > 0);
       if (!tile) return;
       const r = tile.getBoundingClientRect();
-      if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return;
+      if (r.bottom < 0 || r.top > innerHeight) return;
       const gap = 8, vw = innerWidth, vh = innerHeight, bottomSafe = 100;
       // List (details) view: rows are full width, so the menu goes above the row (below if there is no room above)
       if ($('filterGrid').classList.contains('as-list') || r.width > vw * 0.6) {
-        const bw = Math.min(vw * 0.92, 380);
+        const bw = vw * 0.5;
         const left = Math.max(8, Math.min(r.left + r.width / 2 - bw / 2, vw - bw - 8));
         const spaceAbove = r.top - gap - 8;
         const spaceBelow = vh - bottomSafe - r.bottom - gap;
@@ -4934,7 +4934,7 @@
         const latestIdx = [...state.selectedIndices].pop();
         requestAnimationFrame(() => placeTrayBarNearSelection(bar, latestIdx));   // after the grid has re-rendered
         const latestItem = state.items[latestIdx];
-        $('traySelectedCount').textContent = `${count} selected` + (latestItem ? ` · latest: ${latestItem.name}` : '');
+        $('traySelectedCount').textContent = `${count} selected`;
         $('trayPropsBtn').textContent = 'ℹ File information';
         $('trayPropsBtn').style.display = '';
       } else {
