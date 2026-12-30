@@ -619,7 +619,7 @@
       position: relative;
     }
 
-    #deleteActionDropdown {
+    #deleteActionDropdown, #viewActionDropdown {
       display: none;
       position: absolute;
       bottom: 46px;
@@ -632,7 +632,7 @@
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.92);
       z-index: 65;
     }
-    #deleteActionDropdown.open {
+    #deleteActionDropdown.open, #viewActionDropdown.open {
       display: block;
     }
 
@@ -977,7 +977,7 @@
 
     /* Action bar + dropdown mirror the drawer's easing */
     .tray-action-bar.visible { animation: barIn .36s cubic-bezier(.22,1,.36,1) both; }
-    #deleteActionDropdown.open { animation: ddIn .22s cubic-bezier(.22,1,.36,1) both; transform-origin: bottom right; }
+    #deleteActionDropdown.open, #viewActionDropdown.open { animation: ddIn .22s cubic-bezier(.22,1,.36,1) both; transform-origin: bottom right; }
     .del-dd-opt { transition: background .2s ease, color .2s ease; }
 
     /* ===== v5 ===== */
@@ -1016,7 +1016,7 @@
     #folderTrayOverlay.open { animation-duration: calc(0.34s / var(--spd)); }
     #folderTrayOverlay.closing { animation-duration: calc(0.24s / var(--spd)); }
     .tray-action-bar.visible { animation-duration: calc(0.36s / var(--spd)); }
-    #deleteActionDropdown.open { animation-duration: calc(0.22s / var(--spd)); }
+    #deleteActionDropdown.open, #viewActionDropdown.open { animation-duration: calc(0.22s / var(--spd)); }
     .tray-scroll-grid.animate-in .tray-cell {
       animation-duration: calc(0.45s / var(--spd));
       animation-delay: calc((var(--i, 0) * 32ms + 80ms) / var(--spd));
@@ -1080,7 +1080,7 @@
     }
 
     /* ===== v9: sci-fi action bar + Actions menu ===== */
-    .tray-action-bar, #deleteActionDropdown {
+    .tray-action-bar, #deleteActionDropdown, #viewActionDropdown {
       font-family: 'Orbitron', system-ui, sans-serif;
       background:
         repeating-linear-gradient(0deg, rgba(var(--accent-rgb), .07) 0 1px, transparent 1px 4px),
@@ -1091,12 +1091,12 @@
     }
     /* Corner brackets */
     .tray-action-bar::before, .tray-action-bar::after,
-    #deleteActionDropdown::before, #deleteActionDropdown::after {
+    #deleteActionDropdown, #viewActionDropdown::before, #deleteActionDropdown, #viewActionDropdown::after {
       content: ''; position: absolute; width: 14px; height: 14px;
       border: 2px solid var(--accent); pointer-events: none;
     }
-    .tray-action-bar::before, #deleteActionDropdown::before { top: -5px; left: -5px; border-right: none; border-bottom: none; }
-    .tray-action-bar::after, #deleteActionDropdown::after { bottom: -5px; right: -5px; border-left: none; border-top: none; }
+    .tray-action-bar::before, #deleteActionDropdown, #viewActionDropdown::before { top: -5px; left: -5px; border-right: none; border-bottom: none; }
+    .tray-action-bar::after, #deleteActionDropdown, #viewActionDropdown::after { bottom: -5px; right: -5px; border-left: none; border-top: none; }
 
     .tray-action-bar { gap: 8px; padding: 10px 14px; }
     #traySelectedCount {
@@ -1141,6 +1141,8 @@
     #traySearch { flex: 1; min-width: 0; padding: 6px 10px; font-size: 0.85rem; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb),0.3); background: #0b1324; color: #e6f7ff; }
     .tray-sel-all { flex: 0 0 auto; padding: 6px 9px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; border-radius: 10px; border: 1px solid var(--accent); background: rgba(var(--accent-rgb),0.18); color: #e6f7ff; }
     .tray-sel-all[hidden] { display: none; }
+    .tray-top-row { display: flex; gap: 6px; }
+    .tray-top-row > button { flex: 1 1 50%; width: auto; min-width: 0; }
     #peopleStatus { font-size: 0.72rem; color: #9cb3d1; min-height: 0; padding: 2px 2px; }
     #peopleStrip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; }
     #peopleStrip:empty { display: none; }
@@ -1474,7 +1476,7 @@
     .tray-action-bar > button, .tray-action-bar .delete-dd-wrap, .tray-action-bar .delete-dd-wrap > button { width: 100%; }
     .tray-action-bar > button { text-align: left; padding: 11px 12px; }
     #traySelectedCount { padding: 4px 6px 6px; white-space: normal; word-break: break-all; }
-    #deleteActionDropdown { position: static !important; width: 100% !important; margin-top: 6px; }
+    #deleteActionDropdown, #viewActionDropdown { position: static !important; width: 100% !important; margin-top: 6px; }
     #trayPropsBtn { text-align: left; }
     /* v33: folder list lives in the menu drawer as a dropdown */
     #drawer .drawer-folder-box { padding: 10px 12px; border-bottom: 1px solid rgba(var(--accent-rgb),0.25); }
@@ -2005,10 +2007,18 @@
     <!-- Floating Action Bar shown when 1 or multiple items are selected -->
     <div class="tray-action-bar" id="trayActionBar">
       <span id="traySelectedCount" style="font-size:0.82rem;font-weight:700;color:#00ff88;">1 selected</span>
-      <button id="trayPropsBtn" type="button" style="display:none;border-color:var(--accent);color:var(--accent);">ℹ Properties</button>
-      <button id="trayViewInModeBtn" type="button" style="border-color:var(--accent);color:var(--accent);">👁 View in Stage</button>
-      <button id="trayClearSelBtn" type="button">Clear</button>
-      <button id="traySelectAllBtn" type="button">☑ Select all</button>
+      <div class="tray-top-row">
+        <button id="trayClearSelBtn" type="button">Clear</button>
+        <button id="traySelectAllBtn" type="button">☑ Select all</button>
+      </div>
+      <div class="delete-dd-wrap" id="viewDdWrap">
+        <button id="trayViewInModeBtn" type="button" style="border-color:var(--accent);color:var(--accent);">👁 View ▼</button>
+        <div id="viewActionDropdown">
+          <button class="del-dd-opt" id="viewDocBtn" type="button">📄 Document viewer</button>
+          <button class="del-dd-opt" id="viewStageBtn" type="button">🖼 Stage</button>
+          <button class="del-dd-opt" id="viewPlayerBtn" type="button">🎬 Player (Media3)</button>
+        </div>
+      </div>
 
       <!-- Requirement 3: Delete icon dropdown with Copy To, Move To, Create New Folder, Delete -->
       <div class="delete-dd-wrap" id="deleteDdWrap">
@@ -2019,6 +2029,7 @@
           <button class="del-dd-opt" id="actNewFolderBtn" type="button">📁 Create New Folder</button>
           <button class="del-dd-opt" id="actZipBtn" type="button">🗜 Compress to ZIP</button>
           <button class="del-dd-opt" id="actRenameBtn" type="button">✏️ Rename...</button>
+          <button class="del-dd-opt" id="trayPropsBtn" type="button" style="display:none;">ℹ File information</button>
           <button class="del-dd-opt danger" id="actDeleteBtn" type="button">🗑 Delete Selected</button>
         </div>
       </div>
@@ -4839,38 +4850,81 @@
     $('traySearchSelAllBtn').onclick = selectAllVisible;
 
     // Requirement 2: View selected image from the tray on stage in the mode selected in Menu 1
-    $('trayViewInModeBtn').onclick = () => {
+    // View dropdown: document viewer, stage, or the Media3 player, for the first selected file
+    const firstSelectedItem = () => state.items[Array.from(state.selectedIndices)[0]];
+    $('trayViewInModeBtn').onclick = (e) => {
+      e.stopPropagation();
+      $('deleteActionDropdown').classList.remove('open');
+      $('viewActionDropdown').classList.toggle('open');
+    };
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#viewDdWrap')) $('viewActionDropdown').classList.remove('open');
+    });
+    $('viewStageBtn').onclick = () => {
+      $('viewActionDropdown').classList.remove('open');
       const firstIdx = Array.from(state.selectedIndices)[0];
-      if (firstIdx !== undefined) {
-        state.index = firstIdx;
-      }
+      if (firstIdx !== undefined) state.index = firstIdx;
       closeFolderToStage();
       renderStage();
     };
+    $('viewDocBtn').onclick = () => {
+      $('viewActionDropdown').classList.remove('open');
+      const it = firstSelectedItem();
+      if (!it) return;
+      if (it.type !== 'doc') { showDelToast('Document viewer is for documents (PDF, Word, text)'); return; }
+      openDoc(it);
+    };
+    $('viewPlayerBtn').onclick = () => {
+      $('viewActionDropdown').classList.remove('open');
+      const it = firstSelectedItem();
+      if (!it) return;
+      if (it.type !== 'video' && it.type !== 'audio') { showDelToast('Player is for video and audio files'); return; }
+      playExternal(it);
+    };
 
-    // Puts the actions menu beside the latest selected tile, on the side with more room (default spot if the tile is not shown)
+    // Puts the actions menu beside the latest selected tile: left or right of it, 50% of the screen wide, on the side with more room
     function placeTrayBarNearSelection(bar, idx) {
-      bar.style.top = ''; bar.style.bottom = ''; bar.style.left = ''; bar.style.maxHeight = ''; bar.style.transform = '';
+      bar.style.top = ''; bar.style.bottom = ''; bar.style.left = ''; bar.style.right = ''; bar.style.maxHeight = ''; bar.style.transform = ''; bar.style.width = ''; bar.style.maxWidth = '';
       const tile = idx == null ? null : document.querySelector(`.filter-tile[data-idx="${idx}"]`);
       if (!tile) return;
       const r = tile.getBoundingClientRect();
       if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return;
-      const gap = 8, bottomSafe = 100, vw = innerWidth;
-      const w = Math.min(vw * 0.92, 380);
-      let left = r.left + r.width / 2 - w / 2;
-      left = Math.max(8, Math.min(left, vw - w - 8));
-      const spaceBelow = innerHeight - bottomSafe - r.bottom - gap;
-      const spaceAbove = r.top - gap - 8;
-      const below = spaceBelow >= spaceAbove;
-      const space = Math.max(120, below ? spaceBelow : spaceAbove);
-      const h = Math.min(bar.offsetHeight, space);
-      const top = below ? r.bottom + gap : Math.max(8, r.top - gap - h);
+      const gap = 8, vw = innerWidth, vh = innerHeight, bottomSafe = 100;
+      // List (details) view: rows are full width, so the menu goes above the row (below if there is no room above)
+      if ($('filterGrid').classList.contains('as-list') || r.width > vw * 0.6) {
+        const bw = Math.min(vw * 0.92, 380);
+        const left = Math.max(8, Math.min(r.left + r.width / 2 - bw / 2, vw - bw - 8));
+        const spaceAbove = r.top - gap - 8;
+        const spaceBelow = vh - bottomSafe - r.bottom - gap;
+        const above = spaceAbove >= Math.min(bar.offsetHeight || 260, 260) || spaceAbove >= spaceBelow;
+        const space = Math.max(120, above ? spaceAbove : spaceBelow);
+        const h = Math.min(bar.offsetHeight || 260, space);
+        const top = above ? Math.max(8, r.top - gap - h) : r.bottom + gap;
+        bar.style.bottom = 'auto';
+        bar.style.animation = 'none';
+        bar.style.transform = 'none';
+        bar.style.width = bw + 'px';
+        bar.style.left = left + 'px';
+        bar.style.top = top + 'px';
+        bar.style.maxHeight = space + 'px';
+        return;
+      }
+      const want = vw * 0.5;
+      const roomRight = vw - r.right - gap - 8;
+      const roomLeft = r.left - gap - 8;
+      const useRight = roomRight >= roomLeft;
+      const room = useRight ? roomRight : roomLeft;
+      const bw = Math.min(want, Math.max(120, room));
+      let left = useRight ? r.right + gap : r.left - gap - bw;
+      left = Math.max(8, Math.min(left, vw - bw - 8));
+      const top = Math.max(8, Math.min(r.top, vh - bottomSafe - 120));
       bar.style.bottom = 'auto';
       bar.style.animation = 'none';
       bar.style.transform = 'none';
+      bar.style.width = bw + 'px';
       bar.style.left = left + 'px';
-      bar.style.maxHeight = space + 'px';
       bar.style.top = top + 'px';
+      bar.style.maxHeight = (vh - bottomSafe - top) + 'px';
     }
     function updateTraySelectionBar() {
       const count = state.selectedIndices.size + (state.selectedFolders ? state.selectedFolders.size : 0);
@@ -4878,10 +4932,10 @@
       if (count > 0) {
         bar.classList.add('visible');
         const latestIdx = [...state.selectedIndices].pop();
-        placeTrayBarNearSelection(bar, latestIdx);
+        requestAnimationFrame(() => placeTrayBarNearSelection(bar, latestIdx));   // after the grid has re-rendered
         const latestItem = state.items[latestIdx];
         $('traySelectedCount').textContent = `${count} selected` + (latestItem ? ` · latest: ${latestItem.name}` : '');
-        $('trayPropsBtn').textContent = 'ℹ Properties of latest file';
+        $('trayPropsBtn').textContent = 'ℹ File information';
         $('trayPropsBtn').style.display = '';
       } else {
         bar.classList.remove('visible');
@@ -10046,6 +10100,7 @@
     $('propsCloseBtn').onclick = () => { $('propsOverlay').hidden = true; };
     $('propsOverlay').addEventListener('click', e => { if (e.target === $('propsOverlay')) $('propsOverlay').hidden = true; });
     $('trayPropsBtn').onclick = () => {
+      $('deleteActionDropdown').classList.remove('open');
       const latest = [...state.selectedIndices].pop();
       showProps(state.items[latest]);
     };
