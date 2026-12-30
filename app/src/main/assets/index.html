@@ -1139,6 +1139,8 @@
     .people-row { display: flex; gap: 8px; align-items: center; }
     #peopleScanBtn { padding: 6px 12px; font-size: 0.8rem; border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 10px; white-space: nowrap; }
     #traySearch { flex: 1; min-width: 0; padding: 6px 10px; font-size: 0.85rem; border-radius: 10px; border: 1px solid rgba(var(--accent-rgb),0.3); background: #0b1324; color: #e6f7ff; }
+    .tray-sel-all { flex: 0 0 auto; padding: 6px 9px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; border-radius: 10px; border: 1px solid var(--accent); background: rgba(var(--accent-rgb),0.18); color: #e6f7ff; }
+    .tray-sel-all[hidden] { display: none; }
     #peopleStatus { font-size: 0.72rem; color: #9cb3d1; min-height: 0; padding: 2px 2px; }
     #peopleStrip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; scrollbar-width: none; }
     #peopleStrip:empty { display: none; }
@@ -1468,7 +1470,7 @@
     .props-row span:first-child { color: #9cb3d1; flex: 0 0 auto; }
     .props-row span:last-child { text-align: right; word-break: break-all; }
     /* v31: bottom selection bar becomes a vertical list for the latest selected file */
-    .tray-action-bar { flex-direction: column; align-items: stretch; gap: 6px; width: min(92vw, 380px); max-height: 72vh; overflow-y: auto; padding: 10px; }
+    .tray-action-bar { flex-direction: column; align-items: stretch; gap: 6px; width: min(92vw, 380px); max-height: calc(100vh - 210px); bottom: 98px; overflow-y: auto; padding: 10px; }
     .tray-action-bar > button, .tray-action-bar .delete-dd-wrap, .tray-action-bar .delete-dd-wrap > button { width: 100%; }
     .tray-action-bar > button { text-align: left; padding: 11px 12px; }
     #traySelectedCount { padding: 4px 6px 6px; white-space: normal; word-break: break-all; }
@@ -1960,6 +1962,7 @@
         <div class="tray-search-wrap">
           <button id="trayViewBtn" type="button" class="tray-view-btn" title="Show as details">≣</button>
           <input id="traySearch" type="search" placeholder="Search name or person" autocomplete="off">
+          <button id="traySearchSelAllBtn" type="button" class="tray-sel-all" hidden>☑ Select all</button>
         </div>
       <div class="sort-right">
         <div class="sort-wrap" id="traySortWrap">
@@ -2005,6 +2008,8 @@
       <button id="trayPropsBtn" type="button" style="display:none;border-color:var(--accent);color:var(--accent);">ℹ Properties</button>
       <button id="trayViewInModeBtn" type="button" style="border-color:var(--accent);color:var(--accent);">👁 View in Stage</button>
       <button id="trayClearSelBtn" type="button">Clear</button>
+      <button id="traySearchActBtn" type="button">🔍 Search</button>
+      <button id="traySelectAllBtn" type="button">☑ Select all</button>
 
       <!-- Requirement 3: Delete icon dropdown with Copy To, Move To, Create New Folder, Delete -->
       <div class="delete-dd-wrap" id="deleteDdWrap">
@@ -4823,6 +4828,20 @@
       renderTrayItems();
     };
 
+    // Action bar: select every item in this list, and jump to the search box
+    function selectAllVisible() {
+      (state.items || []).forEach((_, i) => state.selectedIndices.add(i));
+      state.selectMode = true;
+      updateTraySelectionBar();
+      if (state.filterSelectActive) refreshFilterGrid(); else renderTrayItems();
+    }
+    $('traySelectAllBtn').onclick = selectAllVisible;
+    $('traySearchSelAllBtn').onclick = selectAllVisible;
+    $('traySearchActBtn').onclick = () => {
+      const s = $('traySearch');
+      if (s) { s.focus(); s.scrollIntoView({ block: 'center' }); }
+    };
+
     // Requirement 2: View selected image from the tray on stage in the mode selected in Menu 1
     $('trayViewInModeBtn').onclick = () => {
       const firstIdx = Array.from(state.selectedIndices)[0];
@@ -7243,6 +7262,8 @@
 
     function renderTrayItems() {
       state.items = sortItems(state.items || []);
+      // Select all is offered whenever search text has results
+      if ($('traySearchSelAllBtn')) $('traySearchSelAllBtn').hidden = !(state.trayQuery && state.items.length);
       const grid = $('trayScrollGrid');
       grid.innerHTML = '';
       grid.classList.toggle('as-details', state.viewMode === 'details');
