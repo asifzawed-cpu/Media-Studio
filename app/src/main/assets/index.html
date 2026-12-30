@@ -2008,7 +2008,6 @@
       <button id="trayPropsBtn" type="button" style="display:none;border-color:var(--accent);color:var(--accent);">ℹ Properties</button>
       <button id="trayViewInModeBtn" type="button" style="border-color:var(--accent);color:var(--accent);">👁 View in Stage</button>
       <button id="trayClearSelBtn" type="button">Clear</button>
-      <button id="traySearchActBtn" type="button">🔍 Search</button>
       <button id="traySelectAllBtn" type="button">☑ Select all</button>
 
       <!-- Requirement 3: Delete icon dropdown with Copy To, Move To, Create New Folder, Delete -->
@@ -4837,10 +4836,6 @@
     }
     $('traySelectAllBtn').onclick = selectAllVisible;
     $('traySearchSelAllBtn').onclick = selectAllVisible;
-    $('traySearchActBtn').onclick = () => {
-      const s = $('traySearch');
-      if (s) { s.focus(); s.scrollIntoView({ block: 'center' }); }
-    };
 
     // Requirement 2: View selected image from the tray on stage in the mode selected in Menu 1
     $('trayViewInModeBtn').onclick = () => {
@@ -8662,7 +8657,7 @@
         const p = parsePlainQuery(q);
         const hits = files.filter(it => plainMatch(it, p));
         if (!hits.length) { list.append(el('div', 'bin-empty', 'No matches on this phone.')); return; }
-        hits.slice(0, 200).forEach(it => list.append(fileRow(it, false, () => {}, () => openFromAdv(() => openChooser(it)))));
+        hits.slice(0, 200).forEach(it => list.append(fileRow(it, false, () => {}, () => openFromAdv(() => openByType(it)))));
         if (hits.length > 200) list.append(el('div', 'adv-hint', `Showing 200 of ${hits.length}. Add more words to narrow it.`));
       };
       input.addEventListener('input', run);
@@ -9335,6 +9330,19 @@
     }
 
     // Asks how to open a file found by search (instead of deciding by its type)
+    // Opens a file in the viewer for its type: picture on stage, video and audio in the player, documents in the document viewer
+    function openByType(item) {
+      try {
+        if (item.type === 'image') {
+          const i = stageList().indexOf(item);
+          if (i >= 0) { state.index = i; closeFolderToStage(); renderStage(); }
+          else openOther(item);            // not in the open folder: hand it to the phone's picture app
+        } else if (item.type === 'video') openVideoWithSound(item);
+        else if (item.type === 'audio') playExternal(item);
+        else if (item.type === 'doc') openDoc(item);
+        else openOther(item);
+      } catch (e) { showDelToast('Could not open it: ' + (e.message || e)); }
+    }
     function openChooser(item) {
       let box = document.getElementById('openChooser');
       if (!box) {
