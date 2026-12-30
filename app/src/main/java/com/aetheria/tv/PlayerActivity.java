@@ -213,6 +213,8 @@ public class PlayerActivity extends Activity {
     private final List<String> shareList = new ArrayList<>();
     private TextView shareBtn;
     private TextView askBtn;
+    private FrameLayout playerRoot;
+    private android.view.View askSheet;
     private TextView titleText, clockText;   // file name and clock at the top; the clock toggles 12 / 24 hour
     private final Runnable clockTick = new Runnable() {
         @Override
@@ -281,6 +283,7 @@ public class PlayerActivity extends Activity {
         }
 
         FrameLayout root = new FrameLayout(this);
+        playerRoot = root;
 
         playerView = new PlayerView(this);
         playerView.setControllerShowTimeoutMs(4000);
@@ -346,7 +349,7 @@ public class PlayerActivity extends Activity {
         titleText.setText(displayNameOf(mediaUri));
         titleText.setSingleLine(true);
         titleText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        titleText.setGravity(Gravity.CENTER);
+        titleText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         titleText.setTextColor(0xFFFFFFFF);
         titleText.setTextSize(15);
         titleText.setBackgroundColor(0x99000000);
@@ -364,8 +367,8 @@ public class PlayerActivity extends Activity {
         clockText.setPadding(20, 6, 20, 6);
         clockText.setOnClickListener(v -> toggleClockFormat());
         FrameLayout.LayoutParams clockLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        clockLp.setMargins(0, dp(128), 0, 0);
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        clockLp.setMargins(dp(96), dp(128), 0, 0);
         clockText.setLayoutParams(clockLp);
         root.addView(clockText);
         updateClock();
@@ -1306,32 +1309,114 @@ public class PlayerActivity extends Activity {
 
     /** Screen share: starts a small web server here. Another phone on the same Wi-Fi or on this phone's hotspot opens the address in a browser. */
     /** ASRA question box for the player: asks the saved provider and shows the answer. */
+    // ASRA question box for the player: a letter panel from the bottom, like the folder-level ASRA letter
     private void showAskDialog() {
-        final android.widget.EditText input = new android.widget.EditText(this);
-        input.setHint("Ask how to play, trim or share this video");
-        final TextView answerView = new TextView(this);
-        answerView.setTextSize(15);
-        answerView.setPadding(dp(8), dp(12), dp(8), dp(4));
+        if (askSheet != null || playerRoot == null) return;
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setBackgroundColor(0x66000000);
+        wrap.setOnClickListener(v -> closeAskSheet());
+
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(8), dp(16), 0);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xF2081422);
+        bg.setStroke(dp(1), 0xFF00F0FF);
+        bg.setCornerRadii(new float[]{dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
+        box.setBackground(bg);
+        box.setPadding(dp(16), dp(12), dp(16), dp(16));
+        box.setClickable(true);   // taps inside the panel do not close it
+
+        android.widget.LinearLayout head = new android.widget.LinearLayout(this);
+        head.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("❔ ASRA");
+        title.setTextColor(0xFF00F0FF);
+        title.setTextSize(16);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        head.addView(title, new android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = new TextView(this);
+        close.setText("✕");
+        close.setTextColor(0xFFFFFFFF);
+        close.setTextSize(18);
+        close.setPadding(dp(12), dp(4), dp(4), dp(4));
+        close.setOnClickListener(v -> closeAskSheet());
+        head.addView(close);
+        box.addView(head);
+
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("Ask how to play, trim or share this video");
+        input.setTextColor(0xFFFFFFFF);
+        input.setHintTextColor(0x88FFFFFF);
+        input.setSingleLine(true);
         box.addView(input);
-        box.addView(answerView);
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
-                .setTitle("Ask ASRA (player)")
-                .setView(box)
-                .setPositiveButton("Ask", null)
-                .setNegativeButton("Close", null)
-                .create();
-        dlg.setOnShowListener(d -> dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String q = input.getText().toString().trim();
-            if (q.isEmpty()) { answerView.setText("Type a question first."); return; }
-            answerView.setText("Thinking...");
-            AsraAsk.ask(this, "Video player",
-                    "Plays one video or photo full screen. Chips at the top: lock, ASRA, and share to the TV. Tap the screen to show the controls. Speed, brightness, volume and the clock are in the controls.",
-                    q, text -> answerView.setText(text));
-        }));
-        dlg.show();
+
+        final TextView answer = new TextView(this);
+        answer.setTextColor(0xFFDDF8FF);
+        answer.setTextSize(14);
+        answer.setPadding(dp(4), dp(10), dp(4), dp(4));
+        android.widget.ScrollView answerScroll = new android.widget.ScrollView(this);
+        answerScroll.addView(answer);
+        box.addView(answerScroll, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(160)));
+
+        // Suggestion chips: tap one to ask it
+        android.widget.LinearLayout chips = new android.widget.LinearLayout(this);
+        chips.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        String[] suggestions = {"How to play", "Trim", "Share to TV", "Speed", "Volume", "Brightness"};
+        android.widget.HorizontalScrollView chipScroll = new android.widget.HorizontalScrollView(this);
+        for (String sug : suggestions) {
+            TextView c = new TextView(this);
+            c.setText(sug);
+            c.setTextColor(0xFF00F0FF);
+            c.setTextSize(13);
+            c.setPadding(dp(12), dp(6), dp(12), dp(6));
+            android.graphics.drawable.GradientDrawable cb = new android.graphics.drawable.GradientDrawable();
+            cb.setCornerRadius(dp(14));
+            cb.setStroke(dp(1), 0x9900F0FF);
+            c.setBackground(cb);
+            android.widget.LinearLayout.LayoutParams clp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.setMargins(0, 0, dp(8), 0);
+            c.setLayoutParams(clp);
+            c.setOnClickListener(v -> { input.setText(sug); runAskSheet(sug, answer); });
+            chips.addView(c);
+        }
+        chipScroll.addView(chips);
+        box.addView(chipScroll);
+
+        TextView send = new TextView(this);
+        send.setText("Ask");
+        send.setTextColor(0xFF00F0FF);
+        send.setTextSize(15);
+        send.setGravity(Gravity.CENTER);
+        send.setPadding(dp(12), dp(10), dp(12), dp(10));
+        android.graphics.drawable.GradientDrawable sb = new android.graphics.drawable.GradientDrawable();
+        sb.setCornerRadius(dp(12));
+        sb.setStroke(dp(1), 0xFF00F0FF);
+        send.setBackground(sb);
+        android.widget.LinearLayout.LayoutParams slp = new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(0, dp(8), 0, 0);
+        send.setLayoutParams(slp);
+        send.setOnClickListener(v -> runAskSheet(input.getText().toString().trim(), answer));
+        box.addView(send);
+
+        android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        wrap.addView(box, blp);
+        playerRoot.addView(wrap, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        askSheet = wrap;
+    }
+
+    private void closeAskSheet() {
+        if (askSheet != null && playerRoot != null) playerRoot.removeView(askSheet);
+        askSheet = null;
+    }
+
+    private void runAskSheet(String q, TextView answerView) {
+        if (q == null || q.isEmpty()) { answerView.setText("Type a question first."); return; }
+        answerView.setText("Thinking...");
+        AsraAsk.ask(this, "Video player",
+                "Plays one video or photo full screen. Chips at the top: lock, ASRA, and share to the TV. Tap the screen to show the controls. Speed, brightness, volume and the clock are in the controls.",
+                q, text -> answerView.setText(text));
     }
 
     private void toggleShare() {
