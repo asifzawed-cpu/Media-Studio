@@ -338,10 +338,11 @@ public class PlayerActivity extends Activity {
         root.addView(shareBtn);
 
         // ASRA question box for the player (next to the lock, top left)
-        askBtn = makeChip("❔", Gravity.TOP | Gravity.START);
+        askBtn = makeChip("AI shift", Gravity.TOP | Gravity.END);
         askBtn.setOnClickListener(v -> showAskDialog());
         FrameLayout.LayoutParams askLp = (FrameLayout.LayoutParams) askBtn.getLayoutParams();
-        askLp.setMargins(dp(96), dp(24), 0, 0);
+        askLp.gravity = Gravity.TOP | Gravity.END;
+        askLp.setMargins(0, dp(24), dp(150), 0);   // just left of the share icon
         root.addView(askBtn);
 
         // File name (top, between the corner buttons) and the clock under it
@@ -356,7 +357,7 @@ public class PlayerActivity extends Activity {
         titleText.setPadding(20, 8, 20, 8);
         FrameLayout.LayoutParams titleLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-        titleLp.setMargins(dp(96), dp(84), dp(96), 0);
+        titleLp.setMargins(dp(96), dp(24), dp(150), 0);   // on the row with the lock, right of it
         titleText.setLayoutParams(titleLp);
         root.addView(titleText);
 
@@ -367,8 +368,8 @@ public class PlayerActivity extends Activity {
         clockText.setPadding(20, 6, 20, 6);
         clockText.setOnClickListener(v -> toggleClockFormat());
         FrameLayout.LayoutParams clockLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        clockLp.setMargins(dp(96), dp(128), 0, 0);
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clockLp.setMargins(0, dp(84), 0, 0);   // centred under the title
         clockText.setLayoutParams(clockLp);
         root.addView(clockText);
         updateClock();
@@ -773,6 +774,8 @@ public class PlayerActivity extends Activity {
                     return true;
                 }
                 if (!moved) {
+                    // A tap anywhere on the screen plays or pauses, and shows the controls
+                    if (player != null) { if (player.isPlaying()) player.pause(); else player.play(); }
                     toggleControls();
                     return true;
                 }
@@ -1313,7 +1316,7 @@ public class PlayerActivity extends Activity {
     private void showAskDialog() {
         if (askSheet != null || playerRoot == null) return;
         android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
-        wrap.setBackgroundColor(0x66000000);
+        wrap.setBackgroundColor(0x00000000);   // see-through: a tap outside closes the panel
         wrap.setOnClickListener(v -> closeAskSheet());
 
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
@@ -1399,8 +1402,11 @@ public class PlayerActivity extends Activity {
         send.setOnClickListener(v -> runAskSheet(input.getText().toString().trim(), answer));
         box.addView(send);
 
+        // Panel sits under the AI shift button, top right
+        int panelW = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(32));
         android.widget.FrameLayout.LayoutParams blp = new android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+                panelW, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        blp.setMargins(0, dp(84), dp(16), 0);
         wrap.addView(box, blp);
         playerRoot.addView(wrap, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         askSheet = wrap;
