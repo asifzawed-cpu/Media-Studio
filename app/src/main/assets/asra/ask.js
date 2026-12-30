@@ -377,6 +377,7 @@
   }
   function close() {
     el.box.classList.remove("open");
+    window.dispatchEvent(new CustomEvent("asra-letter-close"));
     setTimeout(function () { if (!el.box.classList.contains("open")) el.box.hidden = true; }, 480);
   }
 
