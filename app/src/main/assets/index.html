@@ -4146,6 +4146,7 @@
       // Zip, html and other files: press and hold 2 s for a menu (open, select, delete); pictures and videos keep the quick hold
       if (kind === 'doc' || kind === 'file') attachHold(tile, 2000, () => openFileHoldMenu(tile, it, idx));
       else attachFilterHold(tile, idx);
+      tile.dataset.idx = String(idx);
       if (state.filterSelectActive && state.selectedIndices && state.selectedIndices.has(idx)) tile.classList.add('sel');
       return tile;
     }
@@ -4847,12 +4848,37 @@
       renderStage();
     };
 
+    // Puts the actions menu beside the latest selected tile, on the side with more room (default spot if the tile is not shown)
+    function placeTrayBarNearSelection(bar, idx) {
+      bar.style.top = ''; bar.style.bottom = ''; bar.style.left = ''; bar.style.maxHeight = ''; bar.style.transform = '';
+      const tile = idx == null ? null : document.querySelector(`.filter-tile[data-idx="${idx}"]`);
+      if (!tile) return;
+      const r = tile.getBoundingClientRect();
+      if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return;
+      const gap = 8, bottomSafe = 100, vw = innerWidth;
+      const w = Math.min(vw * 0.92, 380);
+      let left = r.left + r.width / 2 - w / 2;
+      left = Math.max(8, Math.min(left, vw - w - 8));
+      const spaceBelow = innerHeight - bottomSafe - r.bottom - gap;
+      const spaceAbove = r.top - gap - 8;
+      const below = spaceBelow >= spaceAbove;
+      const space = Math.max(120, below ? spaceBelow : spaceAbove);
+      const h = Math.min(bar.offsetHeight, space);
+      const top = below ? r.bottom + gap : Math.max(8, r.top - gap - h);
+      bar.style.bottom = 'auto';
+      bar.style.animation = 'none';
+      bar.style.transform = 'none';
+      bar.style.left = left + 'px';
+      bar.style.maxHeight = space + 'px';
+      bar.style.top = top + 'px';
+    }
     function updateTraySelectionBar() {
       const count = state.selectedIndices.size + (state.selectedFolders ? state.selectedFolders.size : 0);
       const bar = $('trayActionBar');
       if (count > 0) {
         bar.classList.add('visible');
         const latestIdx = [...state.selectedIndices].pop();
+        placeTrayBarNearSelection(bar, latestIdx);
         const latestItem = state.items[latestIdx];
         $('traySelectedCount').textContent = `${count} selected` + (latestItem ? ` · latest: ${latestItem.name}` : '');
         $('trayPropsBtn').textContent = 'ℹ Properties of latest file';
