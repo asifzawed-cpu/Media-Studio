@@ -2293,6 +2293,11 @@
             <span id="recordBtnText">Record Voiceover</span>
           </button>
         </div>
+        <div class="space-y-1.5">
+          <label for="narrateText" class="block text-[11px] font-semibold text-slate-300">Narration (phone voice)</label>
+          <textarea id="narrateText" rows="2" maxlength="600" placeholder="Type what the voice should say" class="w-full bg-slate-950/90 border border-white/15 rounded-lg px-2.5 py-2 text-xs text-slate-100"></textarea>
+          <button id="narrateBtn" type="button" class="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs">Add narration</button>
+        </div>
       </div>
 
       <!-- SECTION 5: MEDIA & STORYBOARD MANAGER -->
@@ -2573,6 +2578,7 @@
         </div>
         <div id="audioActions" class="hidden flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/40 px-2.5 py-2">
           <span id="audioSelName" class="text-xs text-amber-200 truncate"></span>
+          <button id="cleanVoiceBtn" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/35 text-amber-100 border border-amber-400/40">Clean voice</button>
           <button id="trimPausesBtn" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/35 text-amber-100 border border-amber-400/40">Trim voice pauses</button>
           <button id="snapBeatsBtn" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/35 text-amber-100 border border-amber-400/40">Snap cuts to beat</button>
           <button id="audioDelBtn" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 border border-rose-400/40">Delete audio</button>
@@ -3685,6 +3691,100 @@
       }
       return beats;
     }
+    // Narration: the phone's voice makes a WAV file (Android bridge), returned as base64
+    const ttsWaiters = {};
+    window.onNativeTts = function (id, ok, b64) {
+      const cb = ttsWaiters[id];
+      if (cb) { delete ttsWaiters[id]; cb(ok, b64); }
+    };
+    function narrateText(text) {
+      return new Promise((resolve, reject) => {
+        if (!window.AetheriaTts) { reject(new Error('Narration works in the Android app')); return; }
+        const id = 'tts' + Date.now().toString(36);
+        ttsWaiters[id] = (ok, b64) => (ok && b64 ? resolve(b64) : reject(new Error('Narration failed')));
+        window.AetheriaTts.synthesize(text, id);
+        setTimeout(() => { if (ttsWaiters[id]) { delete ttsWaiters[id]; reject(new Error('Narration timed out')); } }, 60000);
+      });
+    }
+    async function addNarration() {
+      const text = (document.getElementById('narrateText').value || '').trim();
+      if (!text) { showToast('Type the narration text first'); return; }
+      showToast('Making narration…');
+      try {
+        const bin = Uint8Array.from(atob(await narrateText(text)), ch => ch.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bin], { type: 'audio/wav' }));
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ac = new AC();
+        let dur = 0;
+        try { dur = (await ac.decodeAudioData(bin.buffer.slice(0))).duration; } finally { ac.close(); }
+        addAudioClip(url, 'Narration', dur, true);
+        showToast('Narration added (' + dur.toFixed(1) + 's)');
+      } catch (e) { showToast(e.message || 'Narration failed'); }
+    }
+
+    // Replaces a clip's audio with new samples (WAV file, same name and place on the timeline)
+    function replaceClipAudio(clip, samples, sr) {
+      clip.el.pause();
+      URL.revokeObjectURL(clip.url);
+      const url = URL.createObjectURL(encodeWav(samples, sr));
+      clip.url = url;
+      clip.el.src = url;
+      clip.el.load();
+      clip.duration = samples.length / sr;
+      state.audioDuration = Math.max(...state.audioClips.map(x => x.duration));
+    }
+    // Noise gate (background drops about 16 dB between words), then voice EQ (high-pass 90 Hz, presence lift at 3 kHz), then normalise
+    async function cleanVoiceOver(clip) {
+      const buf = await (await fetch(clip.url)).arrayBuffer();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ac = new AC();
+      let a;
+      try { a = await ac.decodeAudioData(buf); } finally { ac.close(); }
+      const sr = a.sampleRate, data = a.getChannelData(0), hop = Math.round(sr * 0.01);
+      const env = [];
+      for (let i = 0; i < data.length; i += hop) {
+        let sum = 0, cnt = 0;
+        for (let j = i; j < Math.min(data.length, i + hop); j++) { sum += data[j] * data[j]; cnt++; }
+        env.push(Math.sqrt(sum / Math.max(1, cnt)));
+      }
+      const sorted = env.slice().sort((x, y) => x - y);
+      const floor = sorted[Math.floor(sorted.length * 0.1)] || 0;
+      const peak = sorted[sorted.length - 1] || 0;
+      if (peak < 0.005) throw new Error('No speech found in this voice-over');
+      const gateThr = Math.max(floor * 3, peak * 0.03);
+      const raw = env.map(v => (v > gateThr ? 1 : 0.15));
+      const gain = raw.map((g, i) => ((raw[i - 1] ?? g) + g + (raw[i + 1] ?? g)) / 3);
+      const gated = new Float32Array(data.length);
+      for (let i = 0; i < data.length; i++) gated[i] = data[i] * gain[Math.min(gain.length - 1, Math.floor(i / hop))];
+      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const off = new OAC(1, gated.length, sr);
+      const src = off.createBuffer(1, gated.length, sr);
+      src.copyToChannel(gated, 0);
+      const node = off.createBufferSource();
+      node.buffer = src;
+      const hp = off.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
+      const pres = off.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3000; pres.Q.value = 1; pres.gain.value = 4;
+      node.connect(hp); hp.connect(pres); pres.connect(off.destination);
+      node.start();
+      const eq = (await off.startRendering()).getChannelData(0);
+      let mx = 0;
+      for (let i = 0; i < eq.length; i++) mx = Math.max(mx, Math.abs(eq[i]));
+      const k = mx > 0 ? 0.9 / mx : 1;
+      const outS = new Float32Array(eq.length);
+      for (let i = 0; i < eq.length; i++) outS[i] = eq[i] * k;
+      replaceClipAudio(clip, outS, sr);
+    }
+    async function cleanSelectedVoice() {
+      const c = findClip(state.selectedClipId) || state.audioClips.find(x => x.voice);
+      if (!c || !c.voice) { showToast('Select a voice-over first'); return; }
+      showToast('Cleaning the voice…');
+      try {
+        await cleanVoiceOver(c);
+        renderAudioTrack(); scheduleAutoSave();
+        showToast('Voice cleaned: background reduced, voice EQ applied');
+      } catch (e) { showToast(e.message || 'Could not clean this voice-over'); }
+    }
+
     // Encodes mono samples as a 16-bit WAV file
     function encodeWav(samples, sr) {
       const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
@@ -6333,6 +6433,8 @@
       // Voiceover recorder
       document.getElementById('snapBeatsBtn').addEventListener('click', () => snapCutsToBeats());
       document.getElementById('trimPausesBtn').addEventListener('click', () => trimSelectedVoice());
+      document.getElementById('cleanVoiceBtn').addEventListener('click', () => cleanSelectedVoice());
+      document.getElementById('narrateBtn').addEventListener('click', () => addNarration());
       document.getElementById('recordVoiceBtn').addEventListener('click', async () => {
         if (state.isRecordingVoice && voiceRecorder) { voiceRecorder.stop(); return; }
         try {
