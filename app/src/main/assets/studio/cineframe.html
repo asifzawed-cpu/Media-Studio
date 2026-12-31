@@ -3159,11 +3159,26 @@
       showTipOnce(sectionKey);
 
       drawer.classList.remove('hidden');
+      placeGlassBelowStage();
       closeTopMenu();
       document.body.classList.remove('menu-open', 'canvas-busy');
       document.body.classList.add('rail-away');
       (window.lucide && lucide.createIcons());
     }
+
+    // On phones the panel opens under the preview (and its add row), so live changes stay visible
+    function placeGlassBelowStage() {
+      const d = document.getElementById('glassDrawer');
+      if (!d || !window.matchMedia('(max-width: 640px)').matches) return;
+      const st = document.querySelector('.stage-sticky');
+      const top = st ? Math.round(st.getBoundingClientRect().bottom + 8) : Math.round(window.innerHeight * 0.45);
+      d.style.setProperty('top', Math.min(top, window.innerHeight - 180) + 'px', 'important');
+      d.style.setProperty('bottom', '8px', 'important');
+      d.style.setProperty('max-height', 'none', 'important');
+      d.style.setProperty('height', 'auto', 'important');
+      d.style.setProperty('transform', 'none', 'important');
+    }
+    window.addEventListener('resize', () => { if (state.activeSection) placeGlassBelowStage(); });
 
     function closeGlassDrawer() {
       state.activeSection = null;
