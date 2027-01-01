@@ -734,6 +734,16 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             <button id="ragNew" type="button">Create project</button>
             <div id="ragProjects" style="margin:6px 0;"></div>
             <button id="ragSaveChat" type="button">Save this chat to the active project</button>
+            <label>Automatic backup (each backup replaces the last)</label>
+            <select id="ragEvery">
+              <option value="1m">Every 1 minute</option>
+              <option value="30m">Every 30 minutes</option>
+              <option value="1d">Every 1 day</option>
+              <option value="2d">Every 2 days</option>
+              <option value="30d">Every 30 days</option>
+            </select>
+            <button id="ragBackupNow" type="button">Back up now</button>
+            <div id="ragBackupStatus" class="hint"></div>
             <div class="hint" id="ragPath"></div>
             <button id="ragUp" type="button">Up one folder</button>
             <button id="ragAddHere" type="button">Add this folder to active project</button>
@@ -1635,6 +1645,30 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
+    // ----- Automatic backup of projects: one file, replaced on every backup -----
+    const RAG_BACKUP_EVERY = { "1m": 60000, "30m": 1800000, "1d": 86400000, "2d": 172800000, "30d": 2592000000 };
+    function ragBackupCfg() { const r = ragData(); r.backup = r.backup || { every: "1d", last: 0, dirty: false, status: "" }; return r.backup; }
+    function ragBackupNow(reason) {
+      const r = ragData();
+      const bk = ragBackupCfg();
+      if (!window.AndroidAsk || !AndroidAsk.saveReport) { bk.status = "Backup works in the app."; saveCfg(); ragRender(); return false; }
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), active: r.active, projects: r.projects, chats: r.chats || {} }, null, 1);
+      const path = AndroidAsk.saveReport("ASRA-projects-backup.json", btoa(unescape(encodeURIComponent(payload))));
+      if (!path) { bk.status = "Backup failed. Allow file access in the phone's settings."; saveCfg(); ragRender(); return false; }
+      bk.last = Date.now();
+      bk.dirty = false;
+      bk.status = "Last backup " + new Date(bk.last).toLocaleString() + " (" + reason + ") in Downloads/Aetheria Reports";
+      saveCfg(); ragRender();
+      return true;
+    }
+    function ragBackupDue() {
+      const bk = ragBackupCfg();
+      if (!bk.dirty) return;
+      const every = RAG_BACKUP_EVERY[bk.every] || RAG_BACKUP_EVERY["1d"];
+      if (Date.now() - (bk.last || 0) >= every) ragBackupNow("automatic");
+    }
+    // Every project change: save, mark for backup, and back up at once when the interval has passed
+    function ragSave() { ragBackupCfg().dirty = true; saveCfg(); ragRender(); ragBackupDue(); }
     function ragRender() {
       const r = ragData();
       const box = document.getElementById("ragProjects");
@@ -1652,7 +1686,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         const head = document.createElement("button");
         head.type = "button";
         head.textContent = (n === r.active ? "● " : "○ ") + n;
-        head.onclick = () => { r.active = n; saveCfg(); ragRender(); };
+        head.onclick = () => { r.active = n; ragSave(); };
         const info = document.createElement("div");
         info.className = "hint";
         info.textContent = "Folders: " + folders.length + " · Saved chats: " + chats.length + (n === r.active ? " · ASRA reads this project" : "");
@@ -1664,12 +1698,15 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           const rm = document.createElement("button");
           rm.type = "button";
           rm.textContent = "Remove";
-          rm.onclick = () => { folders.splice(i, 1); delete ragCache[n]; saveCfg(); ragRender(); };
+          rm.onclick = () => { folders.splice(i, 1); delete ragCache[n]; ragSave(); };
           row.appendChild(rm);
           block.appendChild(row);
         });
         box.appendChild(block);
       });
+      const bk = ragBackupCfg();
+      document.getElementById("ragEvery").value = bk.every;
+      document.getElementById("ragBackupStatus").textContent = bk.status || "No backup yet.";
       document.getElementById("ragAddHere").textContent = r.active ? "Add this folder to " + r.active : "Add this folder to a project";
     }
     function escHtmlAttr(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -1697,7 +1734,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         r.projects[name] = r.projects[name] || [];
         r.active = name;
         document.getElementById("ragProject").value = "";
-        saveCfg(); ragRender();
+        ragSave();
       });
       document.getElementById("ragSaveChat").addEventListener("click", () => {
         const r = ragData();
@@ -1708,7 +1745,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         r.chats[r.active] = r.chats[r.active] || [];
         r.chats[r.active].push({ at: new Date().toISOString(), text: lines.join("\n") });
         ragCache = {};
-        saveCfg(); ragRender();
+        ragSave();
         addMsg("jarvis", "Chat saved to " + r.active + " as reference.");
       });
       document.getElementById("ragUp").addEventListener("click", () => {
@@ -1723,10 +1760,16 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         const list = r.projects[r.active];
         if (!list.includes(ragBrowse)) list.push(ragBrowse);
         ragCache = {};
-        saveCfg(); ragRender();
+        ragSave();
       });
+      document.getElementById("ragEvery").addEventListener("change", e => {
+        const bk = ragBackupCfg(); bk.every = e.target.value; saveCfg(); ragRender(); ragBackupDue();
+      });
+      document.getElementById("ragBackupNow").addEventListener("click", () => ragBackupNow("manual"));
       ragRender();
       ragGo("");
+      ragBackupDue();
+      setInterval(ragBackupDue, 30000);
     }
 
     async function callGemini(prompt, hist) {
