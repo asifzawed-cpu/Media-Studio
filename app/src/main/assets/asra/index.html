@@ -1100,6 +1100,10 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (low.startsWith("open ")) {
         return { intent: "open_app", params: { app: low.slice(5).trim() }, _note: `Open app: ${low.slice(5).trim()}` };
       }
+      const nav = low.match(/^(?:navigate to|navigation to|directions to|direction to|take me to|route to|how do i get to|how to reach)\s+(.+)$/);
+      if (nav) return { intent: "navigate", params: { place: nav[1].trim() }, _note: "Maps directions" };
+      const near = low.match(/^(?:find|search|show|look for)\s+(.+?)\s+(?:near me|nearby)$/);
+      if (near) return { intent: "nearby", params: { what: near[1].trim() }, _note: "Nearby search" };
 
       return { intent: "chat_ai", params: {}, _note: "Routed to Gemini conversational node" };
     });
@@ -1170,7 +1174,20 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         return { toolOk: true, reply: `Opened your phone dialer with ${params.number}.`, _note: `Opened tel:${params.number}` };
       }
 
+      if (intent === "navigate") {
+        if (!params.place) return { toolOk: false, errorMsg: "Missing place", reply: "Tell me where you want to go." };
+        window.open("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(params.place) + "&travelmode=driving", "_blank", "noopener,noreferrer");
+        return { toolOk: true, reply: `Opening directions to ${params.place} in Maps.`, _note: "Maps directions" };
+      }
+      if (intent === "nearby") {
+        window.open("https://www.google.com/maps/search/" + encodeURIComponent(params.what) + "+near+me", "_blank", "noopener,noreferrer");
+        return { toolOk: true, reply: `Searching Maps for ${params.what} near you.`, _note: "Maps nearby search" };
+      }
+
       if (intent === "open_app") {
+        if (window.AndroidAsk && typeof AndroidAsk.openApp === "function" && AndroidAsk.openApp(params.app)) {
+          return { toolOk: true, reply: `Opening ${params.app}.`, _note: "Opened installed app" };
+        }
         const url = APP_URLS[params.app] || (params.app.startsWith("http") ? params.app : null);
         if (url) {
           window.open(url, "_blank", "noopener,noreferrer");
@@ -1568,7 +1585,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     // Instructions, guide and what ASRA has learned: the same for every AI provider
     function asraSystemParts() {
-      const rules = APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text. Use the app guide for how the app works. If the person asks how to do something in the app, give the exact words or steps to use.";
+      const rules = APP_CONTEXT + "You are ASRA, a warm, calm assistant on the user's Android phone. Keep replies to 1-3 sentences, plain text. Answer general questions from your own knowledge, even when they are not about the app. Use the app guide only for questions about how the app works; if the person asks how to do something in the app, give the exact words or steps to use. You cannot browse the internet, so for latest news or live facts say that plainly and share what you know up to your last update. Never say you are only a gallery assistant.";
       const taught = taughtLoad().slice(-40).map((x) => x.text);
       const mine = (fbNotes() ? "Things the user said to improve: " + fbNotes() + ". " : "")
         + (taught.length ? "Things the user taught you: " + taught.join(" | ") + ". " : "")
@@ -1888,7 +1905,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       "Limits: I never delete folders by voice or text, and I never open the Bin folder for any action."
     ];
 
-    const APP_CONTEXT = "You are inside Media Studio Pro, a photo and video gallery app. Its features: " + APP_FEATURES.join(" ") + " ";
+    const APP_CONTEXT = "You run inside the Aetheria / Media Studio Pro app, which includes a photo and video gallery. Its features: " + APP_FEATURES.join(" ") + " ";
 
     function fileCommandHelp() {
       return "Here is what I can do in Media Studio Pro:\n• " + APP_FEATURES.join("\n• ")

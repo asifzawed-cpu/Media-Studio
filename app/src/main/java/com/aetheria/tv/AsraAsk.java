@@ -147,6 +147,31 @@ public final class AsraAsk {
             saveCfg(c, json);
         }
 
+        /** Opens an installed app whose name matches what was said. Returns false when none matches. */
+        @JavascriptInterface
+        public boolean openApp(String name) {
+            String want = name == null ? "" : name.trim().toLowerCase(java.util.Locale.ROOT);
+            if (want.isEmpty()) return false;
+            try {
+                android.content.pm.PackageManager pm = c.getPackageManager();
+                android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                main.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+                for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+                    String label = String.valueOf(ri.loadLabel(pm)).toLowerCase(java.util.Locale.ROOT);
+                    if (label.equals(want) || label.contains(want)) {
+                        android.content.Intent launch = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
+                        if (launch == null) continue;
+                        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                        c.startActivity(launch);
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                return false;
+            }
+            return false;
+        }
+
         /**
          * Network call made by the phone itself (no browser CORS limit), used for Sybil.
          * Returns {"status":code,"body":text} or {"error":message}. Runs off the UI thread.
