@@ -2364,18 +2364,26 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       { label: "Delete files or folders", words: ["delete", "erase", "trash file"] },
       { label: "Send messages or emails for me", words: ["send message", "send email", "send a text", "send sms", "whatsapp"] },
       { label: "Change phone settings", words: ["change setting", "factory reset", "turn off wifi", "turn on wifi"] },
-    ];
-    // Permanent rules: always on, cannot be edited or removed
-    const PERMANENT_NOT = [
-      { label: "Never delete a folder, by voice or text", re: /\b(delete|remove|erase|wipe|destroy|clear out)\b[^.!?]*\bfolders?\b|\bfolders?\b[^.!?]*\b(delete|remove|erase|wipe|destroy)\b/i },
-      { label: "Never open the Bin or Trash folder for any action", re: /(^|[\s\/])(bin|trash|recycle bin|recycle|recyclebin|\.trash)(?=\s|$|\/)/i },
+      { label: "Never delete a folder, by voice or text", words: ["delete folder", "delete the folder", "delete a folder", "remove folder", "erase folder", "wipe folder", "destroy folder"] },
+      { label: "Never open the Bin or Trash folder for any action", words: ["bin folder", "trash folder", "open bin", "open the bin", "open trash", "open the trash", "open recycle bin", "recycle bin"] },
     ];
     const NOT_KEY = "asra_not_to_do_v1";
     const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     function loadNot() {
-      try { const saved = JSON.parse(localStorage.getItem(NOT_KEY) || "null"); if (Array.isArray(saved)) return saved; } catch (_) {}
-      if (Array.isArray(cfg.notToDo)) return cfg.notToDo;
-      return DEFAULT_NOT.map((x) => ({ label: x.label, words: x.words.slice(), on: true }));
+      let list = null;
+      try { const saved = JSON.parse(localStorage.getItem(NOT_KEY) || "null"); if (Array.isArray(saved)) list = saved; } catch (_) {}
+      if (!list && Array.isArray(cfg.notToDo)) list = cfg.notToDo;
+      if (!list) return DEFAULT_NOT.map((x) => ({ label: x.label, words: x.words.slice(), on: true }));
+      // One-time: add the two folder rules to lists saved before they became optional
+      let migrated = false;
+      try { migrated = localStorage.getItem("asra_not_migrated_v2") === "1"; } catch (_) {}
+      if (!migrated) {
+        DEFAULT_NOT.filter((x) => x.label.startsWith("Never ")).forEach((x) => {
+          if (!list.some((n) => n.label === x.label)) list.push({ label: x.label, words: x.words.slice(), on: true });
+        });
+        try { localStorage.setItem("asra_not_migrated_v2", "1"); localStorage.setItem(NOT_KEY, JSON.stringify(list)); } catch (_) {}
+      }
+      return list;
     }
     cfg.notToDo = loadNot();
     function saveNot() {
@@ -2406,7 +2414,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       renderNotList();
     }
     function renderNotList() {
-      const locked = PERMANENT_NOT.map((p) => `<div class="cb-row nt-locked"><span>🔒 ${cbEsc(p.label)}</span></div>`).join("");
+      const locked = "";
       const rows = cfg.notToDo.map((n, i) => `<div class="nt-item">
           <label class="cb-row"><input type="checkbox" data-nt="on" data-i="${i}" ${n.on ? "checked" : ""} /><span>On</span></label>
           <input type="text" data-nt="label" data-i="${i}" value="${cbEsc(n.label)}" />
@@ -2418,8 +2426,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     // Returns the Not to do rule a command falls under, or ""
     function notToDoHit(text) {
       const raw = String(text || "");
-      const perm = PERMANENT_NOT.find((p) => p.re.test(raw));
-      if (perm) return perm.label;
       const low = raw.toLowerCase();
       const hit = cfg.notToDo.find((n) => n.on && (n.words || []).some((w) => w && new RegExp("(^|[^a-z0-9])" + escRe(w) + "(?![a-z0-9])", "i").test(low)));
       return hit ? hit.label : "";
