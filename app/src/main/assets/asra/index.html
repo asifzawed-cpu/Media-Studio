@@ -1761,6 +1761,24 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     document.getElementById("btnFbBad").addEventListener("click", () => addFb("bad"));
     document.getElementById("btnFbSend").addEventListener("click", sendFbIssue);
 
+    // Sybil has no fixed model list: load it with the user's key (OpenAI-style GET /models)
+    async function loadSybilModels(key) {
+      if (!key) return;
+      try {
+        const r = await fetch(LLM_PROVIDERS.sybil.url + "/models", { headers: { Authorization: "Bearer " + key } });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const data = await r.json();
+        const list = (data.data || data.models || []).map((m) => (typeof m === "string" ? m : m.id)).filter(Boolean);
+        if (!list.length) throw new Error("no models returned");
+        LLM_PROVIDERS.sybil.models = list;
+        document.getElementById("cfgModelList").innerHTML = list.map((m) => `<option value="${m}">`).join("");
+        if (!document.getElementById("cfgModel").value.trim()) document.getElementById("cfgModel").value = list[0];
+        addMsg("jarvis", "Sybil: " + list.length + " models loaded. Pick one in the Model box.");
+      } catch (e) {
+        addMsg("jarvis", "Could not load Sybil models (" + e.message + "). You can type the model name.");
+      }
+    }
+
     // Provider dropdown: suggestions change with the provider; the key box holds that provider's key
     function fillProvider() {
       const p = cfg.provider || "gemini";
@@ -1782,6 +1800,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("cfgBaseUrl").value = (cfg.baseUrl) || "";
       document.getElementById("cfgApiKey").value = providerKey(p);
       document.getElementById("cfgModel").value = cfg.model || LLM_PROVIDERS[p].models[0] || "";
+      if (p === "sybil") loadSybilModels(providerKey(p));
       renderFbCount();
     }
     document.getElementById("cfgProvider").addEventListener("change", (e) => {
@@ -1806,6 +1825,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       saveCfg();
       document.getElementById("cfgModel").value = cfg.model;
       addMsg("jarvis", "Using " + p + " with model " + cfg.model + ".");
+      if (p === "sybil") loadSybilModels(key);
     });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillProvider); else fillProvider();
 
