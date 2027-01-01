@@ -113,6 +113,7 @@ public class VoiceBridge {
     // ---------- speech recognition (must run on the UI thread) ----------
 
     private int netRetry = 0;
+    private boolean preferOffline = true;   // switches to online recognition once when the offline pack is missing
 
     private void startListen(final String lang, final String reqId) {
         if (!SpeechRecognizer.isRecognitionAvailable(act)) {
@@ -152,6 +153,13 @@ public class VoiceBridge {
             @Override
             public void onError(int error) {
                 String name = errorName(error);
+                if ("language".equals(name) && preferOffline) {
+                    // No offline pack for this language on the phone: try the online recogniser once
+                    preferOffline = false;
+                    act.runOnUiThread(() -> startListen(lang, reqId));
+                    return;
+                }
+                preferOffline = true;
                 if ("network".equals(name) && netRetry < 1) {
                     netRetry++;
                     act.runOnUiThread(() -> startListen(lang, reqId));
@@ -168,7 +176,7 @@ public class VoiceBridge {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, (lang == null || lang.isEmpty()) ? "en-IN" : lang);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline);
         rec.startListening(i);
     }
 
