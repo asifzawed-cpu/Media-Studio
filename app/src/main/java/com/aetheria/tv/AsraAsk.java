@@ -6,6 +6,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
 
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.text.PDFTextStripper;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -217,7 +221,7 @@ public final class AsraAsk {
         }
 
         // ----- Reference folders (ASRA RAG): folders, their text files, saving reports -----
-        private static final String[] RAG_EXT = {".txt", ".md", ".csv", ".json", ".html", ".htm"};
+        private static final String[] RAG_EXT = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".pdf", ".docx"};
 
         /** Subfolders of a folder (the phone's storage root when empty): [{name, path}]. */
         @JavascriptInterface
@@ -242,6 +246,7 @@ public final class AsraAsk {
         @JavascriptInterface
         public String readFolderText(String folder) {
             JSONArray out = new JSONArray();
+            PDFBoxResourceLoader.init(c);
             if (folder != null && !folder.isEmpty()) collectText(new File(folder), 0, out);
             return out.toString();
         }
@@ -250,7 +255,6 @@ public final class AsraAsk {
             File[] kids = dir.listFiles();
             if (kids == null || depth > 3) return;
             for (File k : kids) {
-                if (out.length() >= 300) return;
                 String n = k.getName();
                 if (n.startsWith(".")) continue;
                 if (k.isDirectory()) {
@@ -260,18 +264,55 @@ public final class AsraAsk {
                 String low = n.toLowerCase(java.util.Locale.ROOT);
                 boolean ok = false;
                 for (String e : RAG_EXT) if (low.endsWith(e)) ok = true;
-                if (!ok || k.length() > 2L * 1024 * 1024) continue;
-                try (FileInputStream fis = new FileInputStream(k)) {
-                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int r;
-                    while ((r = fis.read(buf)) > 0) bos.write(buf, 0, r);
-                    String text = new String(bos.toByteArray(), "UTF-8");
+                if (!ok || k.length() > 30L * 1024 * 1024) continue;
+                try {
+                    String text = extractText(k, low);
+                    if (text == null || text.trim().isEmpty()) continue;
                     if (text.length() > 60000) text = text.substring(0, 60000);
                     out.put(new JSONObject().put("name", n).put("path", k.getAbsolutePath()).put("text", text));
                 } catch (Exception ignored) {
                 }
             }
+        }
+
+        /** Plain text of one file: text formats as they are, PDF and Word (.docx) by their text layers. */
+        private String extractText(File k, String low) throws Exception {
+            if (low.endsWith(".pdf")) {
+                try (FileInputStream in = new FileInputStream(k); PDDocument doc = PDDocument.load(in)) {
+                    return new PDFTextStripper().getText(doc);
+                }
+            }
+            if (low.endsWith(".docx")) {
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(k)) {
+                    java.util.zip.ZipEntry e = z.getEntry("word/document.xml");
+                    if (e == null) return "";
+                    String xml = readAll(z.getInputStream(e));
+                    StringBuilder sb = new StringBuilder();
+                    java.util.regex.Matcher pm = java.util.regex.Pattern.compile("<w:p[ >].*?</w:p>", java.util.regex.Pattern.DOTALL).matcher(xml);
+                    java.util.regex.Pattern tp = java.util.regex.Pattern.compile("<w:t[^>]*>([^<]*)</w:t>");
+                    while (pm.find()) {
+                        java.util.regex.Matcher tm = tp.matcher(pm.group());
+                        while (tm.find()) sb.append(unescapeXml(tm.group(1)));
+                        sb.append("\n");
+                    }
+                    return sb.toString();
+                }
+            }
+            return readAll(new FileInputStream(k));
+        }
+
+        private static String readAll(InputStream in) throws IOException {
+            try (InputStream is = in) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int r;
+                while ((r = is.read(buf)) > 0) bos.write(buf, 0, r);
+                return new String(bos.toByteArray(), "UTF-8");
+            }
+        }
+
+        private static String unescapeXml(String s) {
+            return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
         }
 
         /** Saves base64 content as Downloads/Aetheria Reports/name. Returns the saved path, or "" on failure. */

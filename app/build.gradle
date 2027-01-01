@@ -55,6 +55,8 @@ android {
 }
 
 dependencies {
+    // PDF text for ASRA reference folders
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     // Google Play Billing: only the Play build sells the upgrade
     playImplementation('com.android.billingclient:billing:9.2.1') {
         exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
