@@ -710,6 +710,27 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         </div>
       </div>
 
+      <section id="view-project" class="view">
+        <div class="card" style="margin:10px 0;"><h3>Project</h3><p class="hint">Pick a project for ASRA to read from, save chats into it, and write reports from its folders.</p></div>
+          <div class="card" id="ragCard" style="margin:10px 0;">
+            <h3>Reference folders (RAG)</h3>
+            <p class="hint">ASRA reads text, Markdown, CSV, JSON, HTML, PDF and Word (.docx) files in the folders you pick, and answers from them. There is no limit on projects or folders. Reports can be saved as .txt, .md or .docx.</p>
+            <label>New project name</label>
+            <input id="ragProject" type="text" placeholder="e.g. Project A" />
+            <button id="ragNew" type="button">Create project</button>
+            <label>Your projects (tap one to use it as the reference)</label>
+            <div id="ragProjects" style="margin:6px 0;"></div>
+            <button id="ragSaveChat" type="button">Save this chat to the active project</button>
+            <div id="ragChats" class="hint"></div>
+            <div id="ragFolders" class="hint" style="margin:6px 0;"></div>
+            <label>Browse phone folders</label>
+            <div class="hint" id="ragPath"></div>
+            <button id="ragUp" type="button">Up one folder</button>
+            <button id="ragAddHere" type="button">Add this folder to active project</button>
+            <div id="ragList" style="margin-top:6px;"></div>
+          </div>
+      </section>
+
       <!-- GEMINI KEY GUIDE: glass pop-up; tap outside or ✕ to close -->
       <div id="geminiGuide" class="glass-guide" hidden>
         <div class="gg-card" role="dialog" aria-label="How to get a Gemini key">
@@ -826,21 +847,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <button id="btnClearClaudeChats" type="button" style="margin:4px 0 8px;">Clear learned chats</button>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
-          <div class="card" id="ragCard" style="margin:10px 0;">
-            <h3>Reference folders (RAG)</h3>
-            <p class="hint">ASRA reads text, Markdown, CSV, JSON, HTML, PDF and Word (.docx) files in the folders you pick, and answers from them. There is no limit on projects or folders. Reports can be saved as .txt, .md or .docx.</p>
-            <label>New project name</label>
-            <input id="ragProject" type="text" placeholder="e.g. Project A" />
-            <button id="ragNew" type="button">Create project</button>
-            <label>Active project</label>
-            <select id="ragActive"></select>
-            <div id="ragFolders" class="hint" style="margin:6px 0;"></div>
-            <label>Browse phone folders</label>
-            <div class="hint" id="ragPath"></div>
-            <button id="ragUp" type="button">Up one folder</button>
-            <button id="ragAddHere" type="button">Add this folder to active project</button>
-            <div id="ragList" style="margin-top:6px;"></div>
-          </div>
           <div class="card" id="letterCard" style="margin:10px 0;">
             <h3>Ask panel look</h3>
             <p style="font-size:0.85rem;opacity:.85;margin:4px 0 8px;">Pick how the Ask ASRA panel looks. Applies on the main app and CineFrame Studio.</p>
@@ -991,6 +997,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
     <nav class="nav">
       <button class="active" data-tab="hud"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 21c1.2-4 4-6 7.5-6s6.3 2 7.5 6"/></svg></span>ASRA</button>
+      <button data-tab="project"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>Project</button>
       <button data-tab="commands"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7.5 9.5l2.5 2.5-2.5 2.5M12.5 14.5h4"/></svg></span>Command Base</button>
       <button data-tab="settings"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>Settings</button>
     </nav>
@@ -1560,6 +1567,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       ragActiveFolders().forEach(folder => {
         try { JSON.parse(AndroidAsk.readFolderText(folder)).forEach(f => files.push(f)); } catch (e) {}
       });
+      ((ragData().chats || {})[name] || []).forEach((c, i) => files.push({ name: "Saved chat " + (i + 1) + " (" + c.at.slice(0, 10) + ")", path: "chat", text: c.text }));
       ragCache[name] = files;
       return files;
     }
@@ -1609,21 +1617,43 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     }
     function ragRender() {
       const r = ragData();
-      const sel = document.getElementById("ragActive");
-      sel.innerHTML = Object.keys(r.projects).map(n => `<option value="${escHtmlAttr(n)}">${escHtmlAttr(n)}</option>`).join("") || `<option value="">No projects yet</option>`;
-      sel.value = r.active || "";
-      const folders = ragActiveFolders();
-      const fl = document.getElementById("ragFolders");
-      fl.innerHTML = folders.length ? "Folders in this project:" : "No folders in this project yet.";
-      folders.forEach((f, i) => {
-        const row = document.createElement("div");
-        row.textContent = f + " ";
-        const rm = document.createElement("button");
-        rm.type = "button"; rm.textContent = "Remove";
-        rm.onclick = () => { folders.splice(i, 1); ragCache = {}; saveCfg(); ragRender(); };
-        row.appendChild(rm);
-        fl.appendChild(row);
+      const box = document.getElementById("ragProjects");
+      box.innerHTML = "";
+      const names = Object.keys(r.projects);
+      if (!names.length) box.textContent = "No projects yet. Create one above.";
+      names.forEach(n => {
+        const folders = r.projects[n];
+        const chats = (r.chats || {})[n] || [];
+        const block = document.createElement("div");
+        block.style.border = n === r.active ? "1px solid #5ee7ff" : "1px solid #1f3550";
+        block.style.borderRadius = "12px";
+        block.style.padding = "8px";
+        block.style.margin = "8px 0";
+        const head = document.createElement("button");
+        head.type = "button";
+        head.textContent = (n === r.active ? "● " : "○ ") + n;
+        head.onclick = () => { r.active = n; saveCfg(); ragRender(); };
+        const info = document.createElement("div");
+        info.className = "hint";
+        info.textContent = "Folders: " + folders.length + " · Saved chats: " + chats.length + (n === r.active ? " · ASRA reads this project" : "");
+        block.append(head, info);
+        folders.forEach((f, i) => {
+          const row = document.createElement("div");
+          row.className = "hint";
+          row.textContent = "📁 " + f + " ";
+          const rm = document.createElement("button");
+          rm.type = "button";
+          rm.textContent = "Remove";
+          rm.onclick = () => { folders.splice(i, 1); delete ragCache[n]; saveCfg(); ragRender(); };
+          row.appendChild(rm);
+          block.appendChild(row);
+        });
+        box.appendChild(block);
       });
+      const nChats = ((r.chats || {})[r.active] || []).length;
+      document.getElementById("ragChats").textContent = r.active ? "Saved chats in " + r.active + ": " + nChats : "";
+      document.getElementById("ragFolders").textContent = "";
+      document.getElementById("ragAddHere").textContent = r.active ? "Add this folder to " + r.active : "Add this folder to a project";
     }
     function escHtmlAttr(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
     function ragGo(path) {
@@ -1652,7 +1682,18 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         document.getElementById("ragProject").value = "";
         saveCfg(); ragRender();
       });
-      document.getElementById("ragActive").addEventListener("change", e => { ragData().active = e.target.value; saveCfg(); ragRender(); });
+      document.getElementById("ragSaveChat").addEventListener("click", () => {
+        const r = ragData();
+        if (!r.active) { addMsg("jarvis", "Create or pick a project first."); return; }
+        const lines = [...document.querySelectorAll("#chatBox .msg")].map(m => (m.classList.contains("user") ? "You: " : "ASRA: ") + m.textContent.trim());
+        if (!lines.length) { addMsg("jarvis", "There is no chat to save yet."); return; }
+        r.chats = r.chats || {};
+        r.chats[r.active] = r.chats[r.active] || [];
+        r.chats[r.active].push({ at: new Date().toISOString(), text: lines.join("\n") });
+        ragCache = {};
+        saveCfg(); ragRender();
+        addMsg("jarvis", "Chat saved to " + r.active + " as reference.");
+      });
       document.getElementById("ragUp").addEventListener("click", () => {
         if (!ragBrowse) return;
         const cut = ragBrowse.lastIndexOf("/");
