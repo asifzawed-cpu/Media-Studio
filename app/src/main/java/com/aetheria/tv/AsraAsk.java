@@ -10,6 +10,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -17,6 +21,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * Question box for native screens (the Player). Reads the same provider and key
@@ -208,6 +214,127 @@ public final class AsraAsk {
             } finally {
                 if (con != null) con.disconnect();
             }
+        }
+
+        // ----- Reference folders (ASRA RAG): folders, their text files, saving reports -----
+        private static final String[] RAG_EXT = {".txt", ".md", ".csv", ".json", ".html", ".htm"};
+
+        /** Subfolders of a folder (the phone's storage root when empty): [{name, path}]. */
+        @JavascriptInterface
+        public String listDirs(String path) {
+            File dir = (path == null || path.isEmpty()) ? android.os.Environment.getExternalStorageDirectory() : new File(path);
+            JSONArray out = new JSONArray();
+            File[] kids = dir.listFiles();
+            if (kids != null) {
+                java.util.Arrays.sort(kids, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                for (File k : kids) {
+                    if (!k.isDirectory() || k.getName().startsWith(".") || k.getName().equals("Android")) continue;
+                    try {
+                        out.put(new JSONObject().put("name", k.getName()).put("path", k.getAbsolutePath()));
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            return out.toString();
+        }
+
+        /** Readable text files under a folder, up to 3 levels deep: [{name, path, text}]. */
+        @JavascriptInterface
+        public String readFolderText(String folder) {
+            JSONArray out = new JSONArray();
+            if (folder != null && !folder.isEmpty()) collectText(new File(folder), 0, out);
+            return out.toString();
+        }
+
+        private void collectText(File dir, int depth, JSONArray out) {
+            File[] kids = dir.listFiles();
+            if (kids == null || depth > 3) return;
+            for (File k : kids) {
+                if (out.length() >= 300) return;
+                String n = k.getName();
+                if (n.startsWith(".")) continue;
+                if (k.isDirectory()) {
+                    collectText(k, depth + 1, out);
+                    continue;
+                }
+                String low = n.toLowerCase(java.util.Locale.ROOT);
+                boolean ok = false;
+                for (String e : RAG_EXT) if (low.endsWith(e)) ok = true;
+                if (!ok || k.length() > 2L * 1024 * 1024) continue;
+                try (FileInputStream fis = new FileInputStream(k)) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int r;
+                    while ((r = fis.read(buf)) > 0) bos.write(buf, 0, r);
+                    String text = new String(bos.toByteArray(), "UTF-8");
+                    if (text.length() > 60000) text = text.substring(0, 60000);
+                    out.put(new JSONObject().put("name", n).put("path", k.getAbsolutePath()).put("text", text));
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        /** Saves base64 content as Downloads/Aetheria Reports/name. Returns the saved path, or "" on failure. */
+        @JavascriptInterface
+        public String saveReport(String name, String base64) {
+            try {
+                File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Aetheria Reports");
+                if (!dir.exists() && !dir.mkdirs()) return "";
+                String safe = (name == null || name.isEmpty() ? "report" : name).replaceAll("[^A-Za-z0-9 ._-]", "_");
+                File f = new File(dir, safe);
+                try (FileOutputStream fos = new FileOutputStream(f)) {
+                    fos.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT));
+                }
+                android.media.MediaScannerConnection.scanFile(c, new String[]{f.getAbsolutePath()}, null, null);
+                return f.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** A Word (.docx) file built from plain text: one paragraph per line, '#' lines bold. Returns base64. */
+        @JavascriptInterface
+        public String docxBase64(String text) {
+            try {
+                StringBuilder body = new StringBuilder();
+                for (String line : String.valueOf(text).split("\n")) {
+                    String t = line.trim();
+                    boolean head = t.startsWith("#");
+                    if (head) t = t.replaceFirst("^#+\\s*", "");
+                    body.append("<w:p><w:r>").append(head ? "<w:rPr><w:b/></w:rPr>" : "")
+                        .append("<w:t xml:space=\"preserve\">").append(xmlEsc(t)).append("</w:t></w:r></w:p>");
+                }
+                String doc = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                        + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
+                        + body + "<w:sectPr/></w:body></w:document>";
+                String types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                        + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                        + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                        + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                        + "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>";
+                String rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>";
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                ZipOutputStream zip = new ZipOutputStream(bos);
+                zipPut(zip, "[Content_Types].xml", types);
+                zipPut(zip, "_rels/.rels", rels);
+                zipPut(zip, "word/document.xml", doc);
+                zip.close();
+                return android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        private static void zipPut(ZipOutputStream z, String name, String content) throws IOException {
+            z.putNextEntry(new ZipEntry(name));
+            z.write(content.getBytes("UTF-8"));
+            z.closeEntry();
+        }
+
+        private static String xmlEsc(String s) {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
         }
     }
 }

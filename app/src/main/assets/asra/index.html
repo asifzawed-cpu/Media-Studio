@@ -826,6 +826,21 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <button id="btnClearClaudeChats" type="button" style="margin:4px 0 8px;">Clear learned chats</button>
           <button class="btn-primary" id="btnSaveProvider" type="button">Use this model</button>
           <p class="hint">Each person uses their own free key or token. Keys stay on this device and are never sent to the project.</p>
+          <div class="card" id="ragCard" style="margin:10px 0;">
+            <h3>Reference folders (RAG)</h3>
+            <p class="hint">ASRA reads text, Markdown, CSV, JSON and HTML files in the folders you pick, and answers from them. Reports can be saved as .txt, .md or .docx.</p>
+            <label>New project name</label>
+            <input id="ragProject" type="text" placeholder="e.g. Project A" />
+            <button id="ragNew" type="button">Create project</button>
+            <label>Active project</label>
+            <select id="ragActive"></select>
+            <div id="ragFolders" class="hint" style="margin:6px 0;"></div>
+            <label>Browse phone folders</label>
+            <div class="hint" id="ragPath"></div>
+            <button id="ragUp" type="button">Up one folder</button>
+            <button id="ragAddHere" type="button">Add this folder to active project</button>
+            <div id="ragList" style="margin-top:6px;"></div>
+          </div>
           <div class="card" id="letterCard" style="margin:10px 0;">
             <h3>Ask panel look</h3>
             <p style="font-size:0.85rem;opacity:.85;margin:4px 0 8px;">Pick how the Ask ASRA panel looks. Applies on the main app and CineFrame Studio.</p>
@@ -1201,7 +1216,24 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       }
 
       // Conversational Gemini AI call (with clean error handling for auto-recovery!)
-      const aiRes = await deps.callGemini(state.userInput, state.history || []);
+      // Reference folders: add the best passages from the active project, and make a report file when asked
+      const ragHits = ragPassages(state.userInput, 6);
+      const wantReport = ragWantsReport(state.userInput) && ragActiveFolders().length > 0 && !!window.AndroidAsk;
+      let promptText = state.userInput;
+      if (ragHits.length) {
+        promptText = "Use these passages from the user's reference folders when they help, and name the file you used:\n"
+          + ragHits.map((h, i) => `[${i + 1}] ${h.src}: ${h.text}`).join("\n") + "\n\nQuestion: " + state.userInput;
+      }
+      if (wantReport) promptText += "\n\nWrite the full report now as plain text, with # headings. It will be saved as a file.";
+      const aiRes = await deps.callGemini(promptText, state.history || []);
+      if (aiRes.ok && wantReport) {
+        const fmt = ragFormat(state.userInput);
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+        const title = "ASRA-report-" + stamp + "." + fmt;
+        const b64 = fmt === "docx" ? AndroidAsk.docxBase64(aiRes.text) : btoa(unescape(encodeURIComponent(aiRes.text)));
+        ragAddReportCard(title, aiRes.text, fmt, b64);
+        return { toolOk: true, reply: "Your report is ready. Tap Save in the chat to keep it.", _note: "Report generated from reference folders" };
+      }
       if (aiRes.ok) {
         return {
           toolOk: true,
@@ -1513,6 +1545,131 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       return fbLoad().filter((f) => f.kind === "bad" || f.kind === "note").slice(-5).map((f) => f.text).join(" | ");
     }
     function providerKey(p) { return p === "gemini" ? (cfg.apiKey || "") : ((cfg.keys && cfg.keys[p]) || ""); }
+
+    // ----- Reference folders (RAG): pick folders, read their text files, answer from the best passages, save reports -----
+    const RAG_STOP = new Set(["the","and","for","with","what","how","about","from","this","that","give","make","tell","show","please","can","you","are","was","have","does","know","any","all","write","create","report","file","save","word","docx","markdown","document"]);
+    let ragCache = {};       // project name -> files read this session
+    let ragBrowse = "";      // folder being browsed in settings ("" = phone storage root)
+    function ragData() { cfg.rag = cfg.rag || { projects: {}, active: "" }; return cfg.rag; }
+    function ragActiveFolders() { const r = ragData(); return r.projects[r.active] || []; }
+    function ragLoadFiles() {
+      const name = ragData().active;
+      if (!name || !window.AndroidAsk) return [];
+      if (ragCache[name]) return ragCache[name];
+      const files = [];
+      ragActiveFolders().forEach(folder => {
+        try { JSON.parse(AndroidAsk.readFolderText(folder)).forEach(f => files.push(f)); } catch (e) {}
+      });
+      ragCache[name] = files;
+      return files;
+    }
+    function ragPassages(question, max) {
+      const words = (question.toLowerCase().match(/[a-z0-9\u0900-\u097f]{3,}/g) || []).filter(w => !RAG_STOP.has(w));
+      if (!words.length) return [];
+      const scored = [];
+      ragLoadFiles().forEach(f => {
+        const text = f.text || "";
+        for (let i = 0; i < text.length; i += 700) {
+          const chunk = text.slice(i, i + 800);
+          const low = chunk.toLowerCase();
+          let score = 0;
+          words.forEach(w => { if (low.includes(w)) score += 1; });
+          if (score) scored.push({ score, src: f.name, text: chunk });
+        }
+      });
+      scored.sort((a, b) => b.score - a.score);
+      return scored.slice(0, max || 6);
+    }
+    function ragWantsReport(q) { return /\b(report|document|file|docx|word|markdown|\.md|\.txt|save)\b/i.test(q); }
+    function ragFormat(q) { if (/\b(word|docx)\b/i.test(q)) return "docx"; if (/\b(markdown|\.md)\b/i.test(q)) return "md"; return "txt"; }
+    function ragAddReportCard(title, text, fmt, b64) {
+      const box = document.getElementById("chatBox");
+      const div = document.createElement("div");
+      div.className = "msg jarvis";
+      const h = document.createElement("div");
+      h.textContent = "Report ready: " + title;
+      h.style.fontWeight = "700";
+      const pre = document.createElement("div");
+      pre.textContent = text;
+      pre.style.whiteSpace = "pre-wrap";
+      pre.style.fontSize = "0.9em";
+      pre.style.maxHeight = "40vh";
+      pre.style.overflow = "auto";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Save " + fmt.toUpperCase() + " to Downloads";
+      btn.onclick = () => {
+        const path = window.AndroidAsk && AndroidAsk.saveReport ? AndroidAsk.saveReport(title, b64) : "";
+        btn.textContent = path ? "Saved to " + path : "Could not save. Allow file access in the phone's settings.";
+        btn.disabled = !!path;
+      };
+      div.append(h, pre, btn);
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+    function ragRender() {
+      const r = ragData();
+      const sel = document.getElementById("ragActive");
+      sel.innerHTML = Object.keys(r.projects).map(n => `<option value="${escHtmlAttr(n)}">${escHtmlAttr(n)}</option>`).join("") || `<option value="">No projects yet</option>`;
+      sel.value = r.active || "";
+      const folders = ragActiveFolders();
+      const fl = document.getElementById("ragFolders");
+      fl.innerHTML = folders.length ? "Folders in this project:" : "No folders in this project yet.";
+      folders.forEach((f, i) => {
+        const row = document.createElement("div");
+        row.textContent = f + " ";
+        const rm = document.createElement("button");
+        rm.type = "button"; rm.textContent = "Remove";
+        rm.onclick = () => { folders.splice(i, 1); ragCache = {}; saveCfg(); ragRender(); };
+        row.appendChild(rm);
+        fl.appendChild(row);
+      });
+    }
+    function escHtmlAttr(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+    function ragGo(path) {
+      ragBrowse = path || "";
+      document.getElementById("ragPath").textContent = "Current: " + (ragBrowse || "phone storage");
+      const list = document.getElementById("ragList");
+      list.innerHTML = "";
+      if (!window.AndroidAsk) { list.textContent = "Folder browsing works in the app."; return; }
+      let dirs = [];
+      try { dirs = JSON.parse(AndroidAsk.listDirs(ragBrowse)); } catch (e) {}
+      dirs.forEach(d => {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = "📁 " + d.name;
+        b.onclick = () => ragGo(d.path);
+        list.appendChild(b);
+      });
+      if (!dirs.length) list.textContent = "No subfolders here.";
+    }
+    function ragInit() {
+      document.getElementById("ragNew").addEventListener("click", () => {
+        const name = document.getElementById("ragProject").value.trim();
+        if (!name) return;
+        const r = ragData();
+        r.projects[name] = r.projects[name] || [];
+        r.active = name;
+        document.getElementById("ragProject").value = "";
+        saveCfg(); ragRender();
+      });
+      document.getElementById("ragActive").addEventListener("change", e => { ragData().active = e.target.value; saveCfg(); ragRender(); });
+      document.getElementById("ragUp").addEventListener("click", () => {
+        if (!ragBrowse) return;
+        const cut = ragBrowse.lastIndexOf("/");
+        ragGo(cut > 0 ? ragBrowse.slice(0, cut) : "");
+      });
+      document.getElementById("ragAddHere").addEventListener("click", () => {
+        const r = ragData();
+        if (!r.active) { addMsg("jarvis", "Create a project first, then add folders to it."); return; }
+        if (!ragBrowse) { addMsg("jarvis", "Open a folder first, then tap Add this folder."); return; }
+        const list = r.projects[r.active];
+        if (!list.includes(ragBrowse)) list.push(ragBrowse);
+        ragCache = {};
+        saveCfg(); ragRender();
+      });
+      ragRender();
+      ragGo("");
+    }
 
     async function callGemini(prompt, hist) {
       let p = cfg.provider || "gemini";
@@ -1867,6 +2024,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (p === "sybil") loadSybilModels(key);
     });
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillProvider); else fillProvider();
+    ragInit();
 
     const jarvisGraph = window.JarvisLangGraph.buildJarvisGraph({
       callGemini,
