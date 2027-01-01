@@ -344,7 +344,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .nav {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
   background: rgba(4, 11, 22, 0.98);
   border-top: 1px solid var(--border);
   padding: 7px 4px;
@@ -396,6 +397,21 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .app, body { max-width: none !important; width: 100% !important; }
 .nav .ico { display:flex; align-items:center; justify-content:center; height:22px; width:22px; font-size:0; }
 .nav .ico svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+/* Bottom bar as piano keys (same look as the gallery key bar) */
+.nav button {
+  min-height: 60px;
+  padding: 6px 2px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  border: 1px solid rgba(0,240,255,.6);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(0,240,255,.2), rgba(4,12,24,.94) 60%);
+  box-shadow: 0 0 12px rgba(0,240,255,.35), inset 0 0 10px rgba(0,240,255,.14), 0 5px 0 #03070c;
+  color: #bff9ff;
+}
+.nav button:active { transform: translateY(3px); box-shadow: 0 0 10px rgba(0,240,255,.4), 0 2px 0 #03070c; }
+.nav button.active { color: #ffffff; border-color: #5ee7ff; box-shadow: 0 0 16px rgba(94,231,255,.7), inset 0 0 12px rgba(0,240,255,.28), 0 2px 0 #03070c; }
+
 .anime-lips { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; display:none; }
 .avatar-ring.anime-on .anime-lips { display:block; }
 .glass-panel { position:fixed; inset:12px; z-index:60; display:flex; flex-direction:column; gap:10px; padding:14px; border-radius:18px; overflow:auto; background:rgba(8,16,30,0.30); backdrop-filter:blur(14px) saturate(120%); -webkit-backdrop-filter:blur(14px) saturate(120%); border:1px solid rgba(34,211,238,0.25); box-shadow:0 18px 50px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08); }
@@ -711,19 +727,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       </div>
 
       <section id="view-project" class="view">
-        <div class="card" style="margin:10px 0;"><h3>Project</h3><p class="hint">Pick a project for ASRA to read from, save chats into it, and write reports from its folders.</p></div>
           <div class="card" id="ragCard" style="margin:10px 0;">
-            <h3>Reference folders (RAG)</h3>
-            <p class="hint">ASRA reads text, Markdown, CSV, JSON, HTML, PDF and Word (.docx) files in the folders you pick, and answers from them. There is no limit on projects or folders. Reports can be saved as .txt, .md or .docx.</p>
-            <label>New project name</label>
+            <h3>Projects</h3>
+            <p class="hint">ASRA answers from the active project's folders and saved chats.</p>
             <input id="ragProject" type="text" placeholder="e.g. Project A" />
             <button id="ragNew" type="button">Create project</button>
-            <label>Your projects (tap one to use it as the reference)</label>
             <div id="ragProjects" style="margin:6px 0;"></div>
             <button id="ragSaveChat" type="button">Save this chat to the active project</button>
-            <div id="ragChats" class="hint"></div>
-            <div id="ragFolders" class="hint" style="margin:6px 0;"></div>
-            <label>Browse phone folders</label>
             <div class="hint" id="ragPath"></div>
             <button id="ragUp" type="button">Up one folder</button>
             <button id="ragAddHere" type="button">Add this folder to active project</button>
@@ -1119,6 +1129,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (low.includes("date")) return { intent: "date", params: {}, _note: "Local date lookup" };
       if (low.startsWith("copy ")) return { intent: "copy", params: { text: state.userInput.slice(5).trim() }, _note: "Clipboard copy" };
       if (low.startsWith("dial ") || low.startsWith("call ")) return { intent: "dial", params: { number: state.userInput.split(/\s+/).slice(1).join("") }, _note: "Open dialer" };
+      if (/\bprojects?\b/.test(low) && /\b(list|which|what|show|read|names?|my|all)\b/.test(low)) {
+        return { intent: "list_projects", params: {}, _note: "Project list" };
+      }
       if (low.startsWith("open ")) {
         return { intent: "open_app", params: { app: low.slice(5).trim() }, _note: `Open app: ${low.slice(5).trim()}` };
       }
@@ -1196,6 +1209,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         return { toolOk: true, reply: `Opened your phone dialer with ${params.number}.`, _note: `Opened tel:${params.number}` };
       }
 
+      if (intent === "list_projects") {
+        const r = ragData();
+        const names = Object.keys(r.projects);
+        if (!names.length) return { toolOk: true, reply: "You have no projects yet. Create one in the Project tab.", _note: "No projects" };
+        const parts = names.map(n => `${n} (${r.projects[n].length} folders, ${((r.chats || {})[n] || []).length} saved chats)`);
+        return { toolOk: true, reply: "Your projects: " + parts.join("; ") + ". ASRA is reading: " + (r.active || "none") + ".", _note: "Listed projects" };
+      }
       if (intent === "navigate") {
         if (!params.place) return { toolOk: false, errorMsg: "Missing place", reply: "Tell me where you want to go." };
         window.open("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(params.place) + "&travelmode=driving", "_blank", "noopener,noreferrer");
@@ -1650,9 +1670,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         });
         box.appendChild(block);
       });
-      const nChats = ((r.chats || {})[r.active] || []).length;
-      document.getElementById("ragChats").textContent = r.active ? "Saved chats in " + r.active + ": " + nChats : "";
-      document.getElementById("ragFolders").textContent = "";
       document.getElementById("ragAddHere").textContent = r.active ? "Add this folder to " + r.active : "Add this folder to a project";
     }
     function escHtmlAttr(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
