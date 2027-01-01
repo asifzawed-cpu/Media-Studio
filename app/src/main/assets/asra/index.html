@@ -1195,7 +1195,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       return {
         toolOk: false,
         errorMsg: aiRes.error,
-        reply: aiRes.text || "I ran into a connection hiccup.",
+        reply: aiRes.text || ("I ran into a connection hiccup (" + (aiRes.error || "unknown error") + ")."),
         _note: `AI call failed: ${aiRes.error}`,
       };
     });
