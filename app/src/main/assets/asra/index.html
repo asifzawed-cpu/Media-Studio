@@ -771,6 +771,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             <select id="cfgProvider">
               <option value="gemini">Google Gemini (free key)</option>
               <option value="custom">Other OpenAI-compatible (your URL and key)</option>
+              <option value="sybil">Sybil hub (api.hub.sybil.com, your key)</option>
               <option value="claude">Claude (your Anthropic API key, optional)</option>
             </select>
           </label>
@@ -1484,6 +1485,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     const LLM_PROVIDERS = {
       gemini: { models: ["gemini-3.5-flash-lite", "gemini-2.5-flash"] },
       custom: { models: [] },
+      sybil: { models: [], url: "https://api.hub.sybil.com/v1" },
       claude: { models: ["claude-haiku-5-5", "claude-sonnet-5-6"], url: "https://api.anthropic.com/v1/messages" },
     };
     const FB_KEY = "asra.feedback";
@@ -1534,7 +1536,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     async function callOpenAIStyle(p, prompt, hist) {
       const key = providerKey(p);
       if (!key) return { ok: false, error: "Add your token for this provider" };
-      const url = p === "github" ? LLM_PROVIDERS.github.url : (cfg.baseUrl || "");
+      const url = (p === "github" || p === "sybil") ? LLM_PROVIDERS[p].url : (cfg.baseUrl || "");
       if (!url) return { ok: false, error: "Add the endpoint URL" };
       const model = cfg.model || (LLM_PROVIDERS[p].models[0] || "");
       const sysParts = asraSystemParts();
