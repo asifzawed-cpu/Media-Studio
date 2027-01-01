@@ -242,7 +242,7 @@ public final class AsraAsk {
             return out.toString();
         }
 
-        /** Readable text files under a folder, up to 3 levels deep: [{name, path, text}]. */
+        /** Readable text files under a folder, including all subfolders: [{name, path, text}]. */
         @JavascriptInterface
         public String readFolderText(String folder) {
             JSONArray out = new JSONArray();
@@ -253,7 +253,7 @@ public final class AsraAsk {
 
         private void collectText(File dir, int depth, JSONArray out) {
             File[] kids = dir.listFiles();
-            if (kids == null || depth > 3) return;
+            if (kids == null || depth > 40) return;   // all subfolders (the depth cap only stops symlink loops)
             for (File k : kids) {
                 String n = k.getName();
                 if (n.startsWith(".")) continue;
