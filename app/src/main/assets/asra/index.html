@@ -754,16 +754,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       <!-- GEMINI KEY GUIDE: glass pop-up; tap outside or ✕ to close -->
       <div id="geminiGuide" class="glass-guide" hidden>
         <div class="gg-card" role="dialog" aria-label="How to get a Gemini key">
-          <div class="gg-head"><span>Get your free Gemini key</span><button class="btn-ghost" id="btnCloseGuide" type="button" aria-label="Close">✕</button></div>
-          <ol class="gg-steps">
-            <li><b>Open Google AI Studio</b> in a browser: aistudio.google.com</li>
-            <li><b>Sign in</b> with your Google account.</li>
-            <li><b>Tap “Get API key”</b> in the menu or the top bar.</li>
-            <li><b>Tap “Create API key”</b>. Pick an existing Google Cloud project, or create a new one.</li>
-            <li><b>Copy the key.</b> It starts with <code>AIza</code>. Keep it private.</li>
-            <li><b>Come back here</b> and paste it into “Google AI Studio API Key”.</li>
-            <li><b>Check the model</b>, then tap <b>Save AI Settings</b>.</li>
-          </ol>
+          <div class="gg-head"><span id="keyGuideTitle">How to get a key</span><button class="btn-ghost" id="btnCloseGuide" type="button" aria-label="Close">✕</button></div>
+          <ol class="gg-steps" id="keyGuideSteps"></ol>
           <p class="gg-note">The free tier has usage limits. Never share your key. It stays on this device. Button names in Google AI Studio can change, so look for the closest match.</p>
         </div>
       </div>
@@ -802,9 +794,18 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           </label>
         </div>
         <div class="card">
-          <h3>Gemini AI Key (Free Tier)</h3>
-          <p class="hint">Paste your key in the box under “AI Model &amp; Feedback” below, then tap Use this model.</p>
-          <button class="btn-ghost" id="btnGeminiGuide" type="button">🔑 How to get a Gemini key</button>
+          <h3>How to Get an API Key</h3>
+          <p class="hint">Pick a provider, open its steps, then paste the key in “AI Model &amp; Feedback” below and tap Use this model.</p>
+          <label class="field">Provider
+            <select id="keyGuideProvider">
+              <option value="gemini">Google Gemini (free key)</option>
+              <option value="sybil">Sybil hub</option>
+              <option value="claude">Claude (Anthropic)</option>
+              <option value="perplexity">Perplexity (web research)</option>
+              <option value="custom">Other OpenAI-compatible</option>
+            </select>
+          </label>
+          <button class="btn-ghost" id="btnGeminiGuide" type="button">🔑 Show steps</button>
         </div>
         <div class="card">
           <h3>AI Model &amp; Feedback</h3>
@@ -813,6 +814,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
               <option value="gemini">Google Gemini (free key)</option>
               <option value="custom">Other OpenAI-compatible (your URL and key)</option>
               <option value="sybil">Sybil hub (api.hub.sybil.com, your key)</option>
+              <option value="perplexity">Perplexity (web research, your key)</option>
               <option value="claude">Claude (your Anthropic API key, optional)</option>
             </select>
           </label>
@@ -1135,11 +1137,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 
       if (low.includes("battery")) return { intent: "battery", params: {}, _note: "Battery status check" };
       if (low.includes("vibrate") || low.includes("buzz")) return { intent: "vibrate", params: {}, _note: "Haptic vibration" };
-      if (low.includes("time")) return { intent: "time", params: {}, _note: "Local time lookup" };
-      if (low.includes("date")) return { intent: "date", params: {}, _note: "Local date lookup" };
+      if (/\b(what time|what\'?s the time|whats the time|current time|time now|tell me the time|the time now)\b/.test(low)) return { intent: "time", params: {}, _note: "Local time lookup" };
+      if (/\b(what date|what\'?s the date|whats the date|today\'?s date|what day|what is today|today)\b/.test(low)) return { intent: "date", params: {}, _note: "Local date lookup" };
       if (low.startsWith("copy ")) return { intent: "copy", params: { text: state.userInput.slice(5).trim() }, _note: "Clipboard copy" };
       if (low.startsWith("dial ") || low.startsWith("call ")) return { intent: "dial", params: { number: state.userInput.split(/\s+/).slice(1).join("") }, _note: "Open dialer" };
-      if (/\bprojects?\b/.test(low) && /\b(list|which|what|show|read|names?|my|all)\b/.test(low)) {
+      if (/^\s*(can (you|u)\s+|please\s+)?(list|show|read|tell me|what are|which are|what)\s+(me\s+)?(the\s+|my\s+|all\s+)?(saved\s+)?projects?(\s+(names?|list))?\s*[?.!]*\s*$/.test(low) || /^\s*(can (you|u)\s+|please\s+)?(read|list|show)\s+(me\s+)?(the\s+|my\s+)?project\s+(names?|list)\s*[?.!]*\s*$/.test(low)) {
         return { intent: "list_projects", params: {}, _note: "Project list" };
       }
       if (low.startsWith("open ")) {
@@ -1572,6 +1574,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       gemini: { models: ["gemini-3.5-flash-lite", "gemini-2.5-flash"] },
       custom: { models: [] },
       sybil: { models: [], url: "https://api.hub.sybil.com/v1" },
+      perplexity: { models: ["sonar", "sonar-pro"], url: "https://api.perplexity.ai" },
       claude: { models: ["claude-haiku-5-5", "claude-sonnet-5-6"], url: "https://api.anthropic.com/v1/messages" },
     };
     const FB_KEY = "asra.feedback";
@@ -1811,7 +1814,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     async function callOpenAIStyle(p, prompt, hist) {
       const key = providerKey(p);
       if (!key) return { ok: false, error: "Add your token for this provider" };
-      const url = p === "sybil" ? LLM_PROVIDERS[p].url + "/chat/completions"
+      const url = (p === "sybil" || p === "perplexity") ? LLM_PROVIDERS[p].url + "/chat/completions"
         : (p === "github" ? LLM_PROVIDERS[p].url : (cfg.baseUrl || ""));
       if (!url) return { ok: false, error: "Add the endpoint URL" };
       const model = cfg.model || (LLM_PROVIDERS[p].models[0] || "");
@@ -1822,7 +1825,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       try {
         const payload = JSON.stringify({ model, messages, max_tokens: 280, temperature: 0.65 });
         let data;
-        if (p === "sybil") {
+        if (p === "sybil" || p === "perplexity") {
           data = await nativeFetch("POST", url, key, payload);
         } else {
           const res = await fetch(url, {
@@ -3351,7 +3354,44 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const open = document.getElementById('btnGeminiGuide');
       const close = document.getElementById('btnCloseGuide');
       if (!pop || !open) return;
-      open.addEventListener('click', e => { e.stopPropagation(); pop.hidden = false; });
+      const KEY_GUIDES = {
+        gemini: { title: "Get your free Gemini key", steps: [
+          "Open <b>Google AI Studio</b> in a browser: aistudio.google.com",
+          "<b>Sign in</b> with your Google account.",
+          "Tap <b>“Get API key”</b> in the menu or the top bar.",
+          "Tap <b>“Create API key”</b>. Pick an existing Google Cloud project, or create one.",
+          "<b>Copy the key.</b> It starts with <code>AIza</code>. Keep it private.",
+          "Come back here and paste it into the API key box, choose <b>Google Gemini</b>, then tap <b>Use this model</b>."] },
+        sybil: { title: "Get a Sybil hub key", steps: [
+          "Open the <b>Sybil hub</b> site in a browser and sign up or sign in.",
+          "Open the <b>API keys</b> section of your account.",
+          "Create a new key and <b>copy it</b>. Keep it private.",
+          "Come back here, choose <b>Sybil hub</b>, paste the key, then tap <b>Use this model</b>.",
+          "The model list loads after you paste the key. Pick one from the Model box."] },
+        claude: { title: "Get a Claude (Anthropic) key", steps: [
+          "Open <b>console.anthropic.com</b> in a browser and sign in or create an account.",
+          "Go to <b>API Keys</b> and tap <b>Create Key</b>.",
+          "<b>Copy the key.</b> Keep it private.",
+          "Come back here, choose <b>Claude (Anthropic)</b>, paste the key, then tap <b>Use this model</b>.",
+          "The Claude API is paid, so add credit to your account first."] },
+        perplexity: { title: "Get a Perplexity key (web research)", steps: [
+          "Open <b>perplexity.ai/settings/api</b> in a browser and sign in.",
+          "Add credit or a payment method if the page asks for it.",
+          "Tap <b>Generate</b> to create a key and <b>copy it</b>. It starts with <code>pplx-</code>.",
+          "Come back here, choose <b>Perplexity (web research)</b>, paste the key, then tap <b>Use this model</b>.",
+          "Perplexity searches the web, so it can answer questions about the latest news."] },
+        custom: { title: "Other OpenAI-compatible provider", steps: [
+          "Get the <b>endpoint URL</b>, your <b>key</b> and a <b>model name</b> from your provider's documentation.",
+          "Choose <b>Other OpenAI-compatible</b>, then paste the full URL ending in <code>/chat/completions</code>.",
+          "Paste the key, type the model name, then tap <b>Use this model</b>."] },
+      };
+      open.addEventListener('click', e => {
+        e.stopPropagation();
+        const g = KEY_GUIDES[document.getElementById('keyGuideProvider').value] || KEY_GUIDES.gemini;
+        document.getElementById('keyGuideTitle').textContent = g.title;
+        document.getElementById('keyGuideSteps').innerHTML = g.steps.map(x => `<li>${x}</li>`).join('');
+        pop.hidden = false;
+      });
       close.addEventListener('click', () => { pop.hidden = true; });
       pop.addEventListener('click', e => { if (e.target === pop) pop.hidden = true; });   // tap outside the glass card
     })();
