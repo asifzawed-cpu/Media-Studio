@@ -146,5 +146,43 @@ public final class AsraAsk {
         public void save(String json) {
             saveCfg(c, json);
         }
+
+        /**
+         * Network call made by the phone itself (no browser CORS limit), used for Sybil.
+         * Returns {"status":code,"body":text} or {"error":message}. Runs off the UI thread.
+         */
+        @JavascriptInterface
+        public String request(String method, String url, String authKey, String body) {
+            HttpURLConnection con = null;
+            try {
+                con = (HttpURLConnection) new URL(url).openConnection();
+                con.setRequestMethod("POST".equals(method) ? "POST" : "GET");
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(60000);
+                con.setRequestProperty("Accept", "application/json");
+                if (authKey != null && !authKey.isEmpty()) con.setRequestProperty("Authorization", "Bearer " + authKey);
+                if (body != null && !body.isEmpty()) {
+                    con.setDoOutput(true);
+                    con.setRequestProperty("Content-Type", "application/json");
+                    try (OutputStream os = con.getOutputStream()) {
+                        os.write(body.getBytes("UTF-8"));
+                    }
+                }
+                int code = con.getResponseCode();
+                InputStream is = code >= 400 ? con.getErrorStream() : con.getInputStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
+                        String line;
+                        while ((line = br.readLine()) != null) sb.append(line);
+                    }
+                }
+                return new JSONObject().put("status", code).put("body", sb.toString()).toString();
+            } catch (Exception e) {
+                return "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
+            } finally {
+                if (con != null) con.disconnect();
+            }
+        }
     }
 }

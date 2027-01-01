@@ -1544,13 +1544,19 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       hist.slice(-6).forEach((h) => messages.push({ role: h.role === "model" ? "assistant" : "user", content: h.text }));
       messages.push({ role: "user", content: prompt });
       try {
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-          body: JSON.stringify({ model, messages, max_tokens: 280, temperature: 0.65 }),
-        });
-        if (!res.ok) return { ok: false, error: "HTTP " + res.status };
-        const data = await res.json();
+        const payload = JSON.stringify({ model, messages, max_tokens: 280, temperature: 0.65 });
+        let data;
+        if (p === "sybil") {
+          data = await nativeFetch("POST", url, key, payload);
+        } else {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+            body: payload,
+          });
+          if (!res.ok) return { ok: false, error: "HTTP " + res.status };
+          data = await res.json();
+        }
         const text = (data.choices?.[0]?.message?.content || "").trim();
         if (text && cfg.claudeLearn) chatLogAdd(prompt, text);
         return text ? { ok: true, text, model } : { ok: false, error: "Empty answer" };
@@ -1761,13 +1767,28 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     document.getElementById("btnFbBad").addEventListener("click", () => addFb("bad"));
     document.getElementById("btnFbSend").addEventListener("click", sendFbIssue);
 
+    // Sybil calls go through the phone's own network (AndroidAsk.request): the browser blocks them
+    // (Failed to fetch). Outside the app it falls back to fetch.
+    async function nativeFetch(method, url, key, body) {
+      if (window.AndroidAsk && typeof AndroidAsk.request === "function") {
+        const out = JSON.parse(AndroidAsk.request(method, url, key || "", body || "") || "{}");
+        if (out.error) throw new Error(out.error);
+        if (out.status < 200 || out.status >= 300) throw new Error("HTTP " + out.status);
+        return JSON.parse(out.body);
+      }
+      const headers = {};
+      if (key) headers.Authorization = "Bearer " + key;
+      if (body) headers["Content-Type"] = "application/json";
+      const res = await fetch(url, { method, headers, body: body || undefined });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }
+
     // Sybil has no fixed model list: load it with the user's key (OpenAI-style GET /models)
     async function loadSybilModels(key) {
       if (!key) return;
       try {
-        const r = await fetch(LLM_PROVIDERS.sybil.url + "/models", { headers: { Authorization: "Bearer " + key } });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const data = await r.json();
+        const data = await nativeFetch("GET", LLM_PROVIDERS.sybil.url + "/models", key);
         const list = (data.data || data.models || []).map((m) => (typeof m === "string" ? m : m.id)).filter(Boolean);
         if (!list.length) throw new Error("no models returned");
         LLM_PROVIDERS.sybil.models = list;
