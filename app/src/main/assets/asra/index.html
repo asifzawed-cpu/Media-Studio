@@ -1536,7 +1536,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     async function callOpenAIStyle(p, prompt, hist) {
       const key = providerKey(p);
       if (!key) return { ok: false, error: "Add your token for this provider" };
-      const url = (p === "github" || p === "sybil") ? LLM_PROVIDERS[p].url : (cfg.baseUrl || "");
+      const url = p === "sybil" ? LLM_PROVIDERS[p].url + "/chat/completions"
+        : (p === "github" ? LLM_PROVIDERS[p].url : (cfg.baseUrl || ""));
       if (!url) return { ok: false, error: "Add the endpoint URL" };
       const model = cfg.model || (LLM_PROVIDERS[p].models[0] || "");
       const sysParts = asraSystemParts();
