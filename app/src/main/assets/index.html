@@ -8484,7 +8484,7 @@
     }
 
     // Removes picked items from the device (native) and from the screen; keeps the screen in step
-    function removeItems(picked) {
+    function removeItems(picked, opts) {
       const isCustom = !!(state.activeFolderId && state.activeFolderId.startsWith('custom_'));
       const results = isCustom ? picked.map(() => true) : moveToBin(picked);
       const gone = new Set(picked.filter((_, k) => results[k]));
@@ -8504,6 +8504,7 @@
         if (gone.size) {
           showDelToast(`Moved ${gone.size} file(s) to the Bin`);
           fileActionDone([...gone].map(it => it.path));
+          if (opts && opts.openBin) openBin();   // on-screen delete only; ASRA voice never sets this
         } else {
           showDelToast('Could not move to the Bin: allow All files access');
         }
@@ -8606,7 +8607,7 @@
         refreshFilesNow();
         if (state.browseId !== undefined) browseTo(state.browseId, state.browseName, false);
       }
-      if (picked.length) removeItems(picked);
+      if (picked.length) removeItems(picked, { openBin: true });
       updateTraySelectionBar();
     };
 
@@ -9129,7 +9130,7 @@
       const item = stageList()[state.index];
       if (!item) return;
       const ok = await askDeleteConfirm([item.name]);
-      if (ok) removeItems([item]);
+      if (ok) removeItems([item], { openBin: true });
     }
     $('deleteBtn').onclick = deleteActiveItemNow;
     $('deleteDrawerBtn').onclick = deleteActiveItemNow;
