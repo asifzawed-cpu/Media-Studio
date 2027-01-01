@@ -3818,6 +3818,25 @@
         keepScroll(() => renderFilterGrid(cached.list, type));
         return;
       }
+      // Fast path: the whole-phone media list is already scanned, so take this type's files from it in one pass.
+      // First open starts that scan in the background, so the next open uses it.
+      if (!window.__allMedia) ensureAllMedia(() => {});
+      if (window.__allMedia && window.__allMedia.length && type !== 'doc') {
+        const roots = filterFolders();
+        const fromAll = [];
+        window.__allMedia.forEach(x => {
+          if (x.type !== type || !x.path) return;
+          const r = roots.find(f => x.path.startsWith(f.id + '/'));
+          if (r) fromAll.push(Object.assign({}, x, { folderName: r.name }));
+        });
+        if (fromAll.length && gen === state.filterGen) {
+          state.filterAllList = fromAll;
+          state.typeCache = state.typeCache || {};
+          state.typeCache[type] = { at: Date.now(), key: foldersKey, list: fromAll };
+          keepScroll(() => renderFilterGrid(fromAll, type));
+          return;
+        }
+      }
       // Nothing saved yet: grey placeholder tiles until the first folder is read
       grid.innerHTML = Array.from({ length: 6 }, () => '<div class="fg-skel" aria-hidden="true"></div>').join('');
       // Every folder, then every subfolder found inside it, one native browse at a time
