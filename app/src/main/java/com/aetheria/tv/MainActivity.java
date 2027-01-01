@@ -4244,7 +4244,32 @@ public static class StorageBridge {
         return removed;
     }
 
-    /** Takes [{"path": "..."}] and returns a JSON array of booleans: true when the file is now in the bin. */
+    /** Copies a media item into the bin folder through its content URI. */
+    private boolean copyUriToFile(android.net.Uri uri, File to) {
+        try (java.io.InputStream in = activity.getContentResolver().openInputStream(uri);
+             java.io.OutputStream out = new java.io.FileOutputStream(to)) {
+            if (in == null) { to.delete(); return false; }
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return true;
+        } catch (Exception e) {
+            to.delete();
+            return false;
+        }
+    }
+
+    /** Removes the original after its copy is safe in the bin; if removal fails, the copy is dropped so nothing is duplicated. */
+    private boolean deleteUri(android.net.Uri uri, File copy) {
+        try {
+            if (activity.getContentResolver().delete(uri, null, null) > 0) return true;
+        } catch (Exception ignored) {
+        }
+        copy.delete();
+        return false;
+    }
+
+    /** Takes [{"path": "...", "uri": "...", "name": "..."}] and returns a JSON array of booleans: true when the file is now in the bin. */
     @JavascriptInterface
     public String binMoveToBin(String json) {
         JSONArray results = new JSONArray();
@@ -4252,34 +4277,48 @@ public static class StorageBridge {
         try {
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
-                String path = arr.getJSONObject(i).optString("path", "");
-                File src = new File(path);
-                if (path.isEmpty() || !src.isFile() || !hasAllFilesAccess()) { results.put(false); continue; }
-                String name = src.getName();
+                JSONObject item = arr.getJSONObject(i);
+                String path = item.optString("path", "");
+                String uriStr = item.optString("uri", "");
+                File src = path.isEmpty() ? null : new File(path);
+                boolean hasFile = src != null && src.isFile();
+                if (!hasFile && uriStr.isEmpty()) { results.put(false); continue; }
+                String name = hasFile ? src.getName() : item.optString("name", "media");
                 String id = java.util.UUID.randomUUID().toString();
                 File dest = new File(binDir(), id + "_" + name);
-                if (!moveFile(src, dest)) { results.put(false); continue; }
-                File parent = src.getParentFile();
-                File marker = new File(parent, "." + name);
-                try {
-                    if (!marker.exists()) marker.createNewFile();
-                } catch (java.io.IOException ignored) {
+                boolean moved;
+                if (hasFile && hasAllFilesAccess()) {
+                    moved = moveFile(src, dest);
+                } else if (!uriStr.isEmpty()) {
+                    // No usable file path (or All-files access missing): copy through the content URI, then remove the original
+                    moved = copyUriToFile(android.net.Uri.parse(uriStr), dest) && deleteUri(android.net.Uri.parse(uriStr), dest);
+                } else {
+                    moved = false;
+                }
+                if (!moved) { results.put(false); continue; }
+                File parent = hasFile ? src.getParentFile() : null;
+                if (hasFile) {
+                    File marker = new File(parent, "." + name);
+                    try {
+                        if (!marker.exists()) marker.createNewFile();
+                    } catch (java.io.IOException ignored) {
+                    }
+                    MediaScannerConnection.scanFile(activity, new String[]{path, marker.getAbsolutePath()}, null, null);
+                    try {
+                        activity.getContentResolver().delete(MediaStore.Files.getContentUri("external"),
+                                MediaStore.Files.FileColumns.DATA + " = ?", new String[]{path});
+                    } catch (Exception ignored) {
+                    }
                 }
                 JSONObject entry = new JSONObject();
                 entry.put("id", id);
                 entry.put("name", name);
-                entry.put("origPath", path);
+                entry.put("origPath", hasFile ? path : uriStr);
                 entry.put("binPath", dest.getAbsolutePath());
                 entry.put("size", dest.length());
                 entry.put("folder", parent == null ? "" : parent.getName());
                 entry.put("deletedAt", System.currentTimeMillis());
                 index.put(entry);
-                try {
-                    activity.getContentResolver().delete(MediaStore.Files.getContentUri("external"),
-                            MediaStore.Files.FileColumns.DATA + " = ?", new String[]{path});
-                } catch (Exception ignored) {
-                }
-                MediaScannerConnection.scanFile(activity, new String[]{path, marker.getAbsolutePath()}, null, null);
                 results.put(true);
             }
         } catch (JSONException ignored) {

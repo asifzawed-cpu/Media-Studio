@@ -9012,9 +9012,10 @@
     // Files are moved to the Bin first (restorable); the native side leaves a hidden .name copy in the folder
     function moveToBin(items) {
       const b = window.AndroidDirectStorage;
-      if (!b || typeof b.binMoveToBin !== 'function') return deleteMediaBatch(items);
+      // Never delete permanently here: a failed move leaves the file where it is
+      if (!b || typeof b.binMoveToBin !== 'function') return items.map(() => false);
       try {
-        let r = b.binMoveToBin(JSON.stringify(items.map(i => ({ path: i.path || '' }))));
+        let r = b.binMoveToBin(JSON.stringify(items.map(i => ({ path: i.path || '', uri: i.contentUri || '', name: i.name || '' }))));
         if (typeof r === 'string') r = JSON.parse(r);
         return items.map((_, k) => r[k] === true);
       } catch (e) { return items.map(() => false); }
