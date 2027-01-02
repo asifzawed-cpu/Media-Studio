@@ -401,7 +401,12 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 .avatar-viz-wrap #avatarSvg { width: 100%; height: 100%; }
 .avatar-ring.eyelips { background: #02060d; }
 #faceBackdrop { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(var(--blur, 8px)); display: none; }
-.avatar-ring.eyelips #faceBackdrop { display: block; }
+.avatar-viz-wrap { overflow: hidden; border-radius: 18px; }
+.avatar-viz-wrap.eyes-bg #faceBackdrop { display: block; }
+.tune-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; margin-top: 8px; }
+.tune-cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12px; }
+.tune-cell input[type=range], .tune-cell select { width: 100%; }
+.tune-cell.face-view-btn { padding: 8px 10px; }
 .avatar-ring.eyelips[data-photo="1"] #avatarPhoto,
 .avatar-ring.eyelips[data-photo="1"] .anime-lips { transform: scale(var(--zoom, 2.2)); transform-origin: 50% var(--focus, 47%); }
 .avatar-ring.eyelips[data-photo="1"] #avatarSvg { display: none !important; }
@@ -585,9 +590,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         <div class="face-stage">
           <button class="card-close" id="btnCardClose" type="button" aria-label="Close ASRA">✕</button>
           <div class="avatar-viz-wrap">
+            <div id="faceBackdrop" aria-hidden="true"></div>
             <canvas id="voiceRaysCanvas" width="428" height="428"></canvas>
             <div class="avatar-ring" id="avatarRing">
-            <div id="faceBackdrop" aria-hidden="true"></div>
             <img id="avatarPhoto" alt="Custom face avatar" />
             <svg id="animeLips" class="anime-lips" viewBox="0 0 512 512" aria-hidden="true"><path id="animeLipPath" d="M236 299 Q256 298 276 299 Q256 301 236 299 Z" fill="none" stroke="#d98a86" stroke-width="3" stroke-linejoin="round" /></svg>
             <svg id="avatarSvg" viewBox="0 0 180 180" aria-label="Animated AI Face">
@@ -1021,20 +1026,23 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           </div>
           <label class="field">Face size <input id="faceSize" type="range" min="120" max="280" step="2" value="214" /></label>
           <div id="eyeTune" style="display:none;">
-            <label class="field">Zoom <input id="eyeZoom" type="range" min="1" max="4" step="0.1" value="2.2" /></label>
-            <label class="field">Focus <input id="eyeFocus" type="range" min="30" max="70" step="1" value="47" /></label>
-            <label class="field">Background blur <input id="eyeBlur" type="range" min="0" max="24" step="1" value="8" /></label>
-            <label class="field">Background
-              <select id="eyeBackdrop">
-                <option value="character">Blurred character</option>
-                <option value="wallpaper">Phone wallpaper</option>
-                <option value="image">Another image</option>
-              </select>
-            </label>
-            <div class="row-2">
-              <button type="button" id="btnWallpaper">Use phone wallpaper</button>
-              <label class="field">Pick image <input id="eyeBackdropFile" type="file" accept="image/*" /></label>
+            <div class="tune-grid">
+              <label class="field tune-cell">Zoom <input id="eyeZoom" type="range" min="1" max="4" step="0.1" value="2.2" /></label>
+              <label class="field tune-cell">Focus <input id="eyeFocus" type="range" min="30" max="70" step="1" value="47" /></label>
+              <label class="field tune-cell">Background blur <input id="eyeBlur" type="range" min="0" max="24" step="1" value="8" /></label>
+              <label class="field tune-cell">Background
+                <select id="eyeBackdrop">
+                  <option value="character">Blurred character</option>
+                  <option value="wallpaper">Phone wallpaper</option>
+                  <option value="image">Another image</option>
+                </select>
+              </label>
             </div>
+            <div class="tune-grid">
+              <button type="button" id="btnWallpaper" class="face-view-btn tune-cell">Use phone wallpaper</button>
+              <label class="field tune-cell">Pick image <input id="eyeBackdropFile" type="file" accept="image/*" /></label>
+            </div>
+          </div>
           </div>
           <div class="row-2">
             <label class="field">Skin Tone
@@ -1483,17 +1491,6 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       ctx.save();
       ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); ctx.clip();
       if (eyes) {
-        let bim = null;
-        try {
-          const bsrc = mode === "character" ? photoSrc : (cfg.backdropImg || "");
-          if (bsrc) bim = bsrc === photoSrc ? face : await loadImgSrc(bsrc);
-        } catch (_) { bim = null; }
-        if (bim) {
-          ctx.save();
-          if ("filter" in ctx) ctx.filter = "blur(" + blur + "px)";
-          drawCoverImg(ctx, bim, W, W, 1.24);
-          ctx.restore();
-        }
         ctx.translate(W / 2, focus * W);
         ctx.scale(zoom, zoom);
         ctx.translate(-W / 2, -focus * W);
@@ -1540,6 +1537,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       const ring = document.getElementById("avatarRing");
       const eyes = cfg.faceView === "eyelips";
       ring.classList.toggle("eyelips", eyes);
+      document.querySelector(".avatar-viz-wrap").classList.toggle("eyes-bg", eyes);
       ring.dataset.photo = document.getElementById("avatarPhoto").style.display === "block" ? "1" : "0";
       const b = document.getElementById("faceViewBtn");
       if (b) b.textContent = eyes ? "Full face" : "Eyes & lips";
