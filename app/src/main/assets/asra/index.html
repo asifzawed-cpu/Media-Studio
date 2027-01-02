@@ -3489,6 +3489,12 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     })();
 
     // Boot
+    // Keep the whole screen in place: focusing a field must not slide the header and bottom bar off the screen
+    document.addEventListener("scroll", (e) => {
+      const t = e.target;
+      if (t === document) { window.scrollTo(0, 0); return; }
+      if (t && t.classList && t.classList.contains("app") && t.scrollTop) t.scrollTop = 0;
+    }, true);
     syncSettingsUI();
     applyAvatar();
     applyFaceLayout();
