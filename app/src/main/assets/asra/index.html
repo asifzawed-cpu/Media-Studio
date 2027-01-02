@@ -400,6 +400,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 #voiceRaysCanvas { width: 100%; height: 100%; }
 .avatar-viz-wrap #avatarSvg { width: 100%; height: 100%; }
 .avatar-ring.eyelips { background: #02060d; }
+#faceBackdrop { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(var(--blur, 8px)); display: none; }
+.avatar-ring.eyelips #faceBackdrop { display: block; }
 .avatar-ring.eyelips[data-photo="1"] #avatarPhoto,
 .avatar-ring.eyelips[data-photo="1"] .anime-lips { transform: scale(var(--zoom, 2.2)); transform-origin: 50% var(--focus, 47%); }
 .avatar-ring.eyelips[data-photo="1"] #avatarSvg { display: none !important; }
@@ -585,6 +587,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <div class="avatar-viz-wrap">
             <canvas id="voiceRaysCanvas" width="428" height="428"></canvas>
             <div class="avatar-ring" id="avatarRing">
+            <div id="faceBackdrop" aria-hidden="true"></div>
             <img id="avatarPhoto" alt="Custom face avatar" />
             <svg id="animeLips" class="anime-lips" viewBox="0 0 512 512" aria-hidden="true"><path id="animeLipPath" d="M236 299 Q256 298 276 299 Q256 301 236 299 Z" fill="none" stroke="#d98a86" stroke-width="3" stroke-linejoin="round" /></svg>
             <svg id="avatarSvg" viewBox="0 0 180 180" aria-label="Animated AI Face">
@@ -1020,6 +1023,18 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
           <div id="eyeTune" style="display:none;">
             <label class="field">Zoom <input id="eyeZoom" type="range" min="1" max="4" step="0.1" value="2.2" /></label>
             <label class="field">Focus <input id="eyeFocus" type="range" min="30" max="70" step="1" value="47" /></label>
+            <label class="field">Background blur <input id="eyeBlur" type="range" min="0" max="24" step="1" value="8" /></label>
+            <label class="field">Background
+              <select id="eyeBackdrop">
+                <option value="character">Blurred character</option>
+                <option value="wallpaper">Phone wallpaper</option>
+                <option value="image">Another image</option>
+              </select>
+            </label>
+            <div class="row-2">
+              <button type="button" id="btnWallpaper">Use phone wallpaper</button>
+              <label class="field">Pick image <input id="eyeBackdropFile" type="file" accept="image/*" /></label>
+            </div>
           </div>
           <div class="row-2">
             <label class="field">Skin Tone
@@ -1398,6 +1413,9 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       faceSize: 214,
       eyeZoom: 2.2,
       eyeFocus: 47,
+      eyeBlur: 8,
+      eyeBackdrop: "character",
+      backdropImg: "",
       wakePhrases: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
       wakeOffered: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
       wakeEnabled: false,
@@ -1423,6 +1441,77 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     });
 
     // Avatar Appearance + Blink + Lip-Sync
+    // Draws the face look (photo or drawn face, Eyes & lips crop, zoom, focus, blur, backdrop) into a small picture
+    function loadImgSrc(src) {
+      return new Promise((res, rej) => {
+        if (!src) { rej(); return; }
+        const im = new Image();
+        im.onload = () => res(im);
+        im.onerror = rej;
+        im.src = src;
+      });
+    }
+    function drawCoverImg(ctx, im, W, H, grow) {
+      const w = W * grow, h = H * grow;
+      const k = Math.max(w / im.width, h / im.height);
+      const dw = im.width * k, dh = im.height * k;
+      ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+    async function renderFaceSnap() {
+      const W = 256;
+      const eyes = cfg.faceView === "eyelips";
+      const mode = cfg.eyeBackdrop || "character";
+      const zoom = Math.max(1, Math.min(4, Number(cfg.eyeZoom) || 2.2));
+      const focus = Math.max(30, Math.min(70, Number(cfg.eyeFocus) || 47)) / 100;
+      const blur = Math.max(0, Math.min(24, Number(cfg.eyeBlur) || 0)) * W / 214;
+      const photoEl = document.getElementById("avatarPhoto");
+      const photoSrc = photoEl.style.display === "block" ? (photoEl.getAttribute("src") || "") : "";
+      let face = null;
+      try {
+        if (photoSrc) face = await loadImgSrc(photoSrc);
+        else {
+          const svgEl = document.getElementById("avatarSvg").cloneNode(true);
+          svgEl.setAttribute("width", W); svgEl.setAttribute("height", W);
+          const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svgEl));
+          face = await loadImgSrc(url);
+        }
+      } catch (_) { return ""; }
+      const c = document.createElement("canvas");
+      c.width = W; c.height = W;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#02060d"; ctx.fillRect(0, 0, W, W);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); ctx.clip();
+      if (eyes) {
+        let bim = null;
+        try {
+          const bsrc = mode === "character" ? photoSrc : (cfg.backdropImg || "");
+          if (bsrc) bim = bsrc === photoSrc ? face : await loadImgSrc(bsrc);
+        } catch (_) { bim = null; }
+        if (bim) {
+          ctx.save();
+          if ("filter" in ctx) ctx.filter = "blur(" + blur + "px)";
+          drawCoverImg(ctx, bim, W, W, 1.24);
+          ctx.restore();
+        }
+        ctx.translate(W / 2, focus * W);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-W / 2, -focus * W);
+      }
+      drawCoverImg(ctx, face, W, W, 1);
+      ctx.restore();
+      return c.toDataURL("image/jpeg", 0.9);
+    }
+    let faceSnapTimer = null;
+    function sendFaceToFloat() {
+      clearTimeout(faceSnapTimer);
+      faceSnapTimer = setTimeout(async () => {
+        const img = await renderFaceSnap();
+        const size = Math.max(120, Math.min(280, Number(cfg.faceSize) || 214));
+        const px = Math.round(56 * size / 214);
+        try { if (window.parent && window.parent !== window) window.parent.postMessage({ src: "jarvis", type: "avatar-face", img: img, px: px }, "*"); } catch (_) {}
+      }, 150);
+    }
     function applyFaceLayout() {
       const size = Math.max(120, Math.min(280, Number(cfg.faceSize) || 214));
       const zoom = Math.max(1, Math.min(4, Number(cfg.eyeZoom) || 2.2));
@@ -1432,7 +1521,22 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         stage.style.setProperty("--face-size", size + "px");
         stage.style.setProperty("--zoom", String(zoom));
         stage.style.setProperty("--focus", focus + "%");
+        stage.style.setProperty("--blur", Math.max(0, Math.min(24, Number(cfg.eyeBlur) || 0)) + "px");
       }
+      const photoEl = document.getElementById("avatarPhoto");
+      const bd = document.getElementById("faceBackdrop");
+      if (bd) {
+        const mode = cfg.eyeBackdrop || "character";
+        const src = mode === "character"
+          ? (photoEl.style.display === "block" ? photoEl.getAttribute("src") || "" : "")
+          : (cfg.backdropImg || "");
+        if (bd.dataset.src !== src) {
+          bd.dataset.src = src;
+          bd.style.backgroundImage = src ? 'url("' + src + '")' : "";
+        }
+      }
+      const bl = document.getElementById("eyeBlur");
+      if (bl && Number(bl.value) !== Math.max(0, Math.min(24, Number(cfg.eyeBlur) || 0))) bl.value = String(Math.max(0, Math.min(24, Number(cfg.eyeBlur) || 0)));
       const ring = document.getElementById("avatarRing");
       const eyes = cfg.faceView === "eyelips";
       ring.classList.toggle("eyelips", eyes);
@@ -1447,6 +1551,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       if (z && Number(z.value) !== zoom) z.value = String(zoom);
       const f = document.getElementById("eyeFocus");
       if (f && Number(f.value) !== focus) f.value = String(focus);
+      sendFaceToFloat();
     }
     function applyAvatar() {
       const skin = cfg.skin || "#e5b38f";
@@ -3403,6 +3508,42 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     });
     document.getElementById("eyeFocus").addEventListener("input", (e) => {
       cfg.eyeFocus = Number(e.target.value);
+      saveCfg(); applyFaceLayout();
+    });
+    document.getElementById("eyeBackdrop").value = cfg.eyeBackdrop || "character";
+    document.getElementById("eyeBackdrop").addEventListener("change", (e) => {
+      cfg.eyeBackdrop = e.target.value;
+      if (cfg.eyeBackdrop !== "character" && !cfg.backdropImg) addMsg("jarvis", "Pick an image or use the phone wallpaper first.");
+      saveCfg(); applyFaceLayout();
+    });
+    document.getElementById("btnWallpaper").addEventListener("click", () => {
+      const d = window.AndroidAsk && AndroidAsk.wallpaper ? AndroidAsk.wallpaper() : "";
+      if (!d) { addMsg("jarvis", "The phone's wallpaper could not be read. Pick an image instead."); return; }
+      cfg.backdropImg = d; cfg.eyeBackdrop = "wallpaper";
+      saveCfg(); applyFaceLayout();
+      addMsg("jarvis", "Phone wallpaper set as the background.");
+    });
+    document.getElementById("eyeBackdropFile").addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 480 / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          cfg.backdropImg = c.toDataURL("image/jpeg", 0.85); cfg.eyeBackdrop = "image";
+          saveCfg(); applyFaceLayout();
+          addMsg("jarvis", "Image set as the background.");
+        };
+        img.src = r.result;
+      };
+      r.readAsDataURL(f);
+    });
+    document.getElementById("eyeBlur").addEventListener("input", (e) => {
+      cfg.eyeBlur = Number(e.target.value);
       saveCfg(); applyFaceLayout();
     });
     addMsg("jarvis", "Systems online, sir. Tap the mic or type a command.");

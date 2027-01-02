@@ -2987,6 +2987,12 @@
         const d = e.data;
         if (!d || d.src !== 'jarvis' || e.source !== frame.contentWindow) return;
         const V = window.AndroidVoice;
+        if (d.type === 'avatar-face') {
+          if (d.img) ['jarvisFloatImg', 'trayJarvisImg'].forEach((id) => { const im = document.getElementById(id); if (im) im.src = d.img; });
+          const fl = document.getElementById('jarvisFloat');
+          if (fl && d.px) { fl.style.width = d.px + 'px'; fl.style.height = d.px + 'px'; }
+          return;
+        }
         if (d.type === 'avatar') { setAvatar(d.style); return; }
         // ASRA learning backup: the same save and open dialogs as Advanced > Backup
         if (d.type === 'asra-backup-save' && window.AndroidDirectStorage && typeof AndroidDirectStorage.backupSave === 'function') {

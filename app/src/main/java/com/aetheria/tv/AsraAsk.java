@@ -315,6 +315,27 @@ public final class AsraAsk {
             return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
         }
 
+        /** The phone's current wallpaper as a small JPEG data link, or "" when it cannot be read. */
+        @JavascriptInterface
+        public String wallpaper() {
+            try {
+                android.graphics.drawable.Drawable d = android.app.WallpaperManager.getInstance(c).getDrawable();
+                if (d == null) return "";
+                int w = 480;
+                int iw = Math.max(1, d.getIntrinsicWidth()), ih = Math.max(1, d.getIntrinsicHeight());
+                int h = Math.max(1, Math.round(w * (float) ih / iw));
+                android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
+                d.setBounds(0, 0, w, h);
+                d.draw(cv);
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, bos);
+                return "data:image/jpeg;base64," + android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
         /** Saves base64 content as Downloads/Aetheria Reports/name. Returns the saved path, or "" on failure. */
         @JavascriptInterface
         public String saveReport(String name, String base64) {
