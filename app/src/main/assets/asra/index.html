@@ -746,8 +746,13 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
             <div id="ragBackupStatus" class="hint"></div>
             <div class="hint" id="ragPath"></div>
             <button id="ragUp" type="button">Up one folder</button>
+            <details id="ragDropdown" style="margin-top:6px;">
+              <summary>Choose folders on this phone (tap to open)</summary>
+              <div id="ragList" style="margin-top:6px;"></div>
+            </details>
+            <button id="ragAddSelected" type="button">Add selected folders to active project</button>
             <button id="ragAddHere" type="button">Add this folder to active project</button>
-            <div id="ragList" style="margin-top:6px;"></div>
+            <button id="ragRestore" type="button">Restore projects from a backup file</button>
           </div>
       </section>
 
@@ -1713,6 +1718,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       document.getElementById("ragAddHere").textContent = r.active ? "Add this folder to " + r.active : "Add this folder to a project";
     }
     function escHtmlAttr(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+    const ragSelected = new Set();
     function ragGo(path) {
       ragBrowse = path || "";
       document.getElementById("ragPath").textContent = "Current: " + (ragBrowse || "phone storage");
@@ -1722,14 +1728,64 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       let dirs = [];
       try { dirs = JSON.parse(AndroidAsk.listDirs(ragBrowse)); } catch (e) {}
       dirs.forEach(d => {
-        const b = document.createElement("button");
-        b.type = "button"; b.textContent = "📁 " + d.name;
-        b.onclick = () => ragGo(d.path);
-        list.appendChild(b);
+        const row = document.createElement("div");
+        row.style.display = "flex"; row.style.alignItems = "center"; row.style.gap = "8px"; row.style.margin = "4px 0";
+        const box = document.createElement("input");
+        box.type = "checkbox"; box.checked = ragSelected.has(d.path);
+        box.onchange = () => { box.checked ? ragSelected.add(d.path) : ragSelected.delete(d.path); ragCountLabel(); };
+        const name = document.createElement("span");
+        name.style.flex = "1"; name.textContent = "📁 " + d.name;
+        const open = document.createElement("button");
+        open.type = "button"; open.textContent = "Open";
+        open.onclick = () => ragGo(d.path);
+        row.append(box, name, open);
+        list.appendChild(row);
       });
+      ragCountLabel();
       if (!dirs.length) list.textContent = "No subfolders here.";
     }
+    function ragCountLabel() {
+      const sm = document.querySelector("#ragDropdown summary");
+      if (sm) sm.textContent = "Choose folders on this phone (" + ragSelected.size + " selected)";
+    }
+    // Restore the project backup file: adds projects, folders and saved chats that are not already here
+    function ragRestoreProjects(data) {
+      const r = ragData();
+      const bk = ragBackupCfg();
+      let added = 0;
+      Object.entries(data.projects || {}).forEach(([n, folders]) => {
+        r.projects[n] = r.projects[n] || [];
+        (Array.isArray(folders) ? folders : []).forEach(f => { if (!r.projects[n].includes(f)) { r.projects[n].push(f); added++; } });
+      });
+      r.chats = r.chats || {};
+      Object.entries(data.chats || {}).forEach(([n, list]) => {
+        r.chats[n] = r.chats[n] || [];
+        (Array.isArray(list) ? list : []).forEach(c => { if (c && !r.chats[n].some(y => y.at === c.at)) { r.chats[n].push(c); added++; } });
+      });
+      if (!r.active && data.active && r.projects[data.active]) r.active = data.active;
+      ragCache = {};
+      bk.status = "Restored " + added + " item(s) from the backup file.";
+      ragSave();
+    }
     function ragInit() {
+      document.getElementById("ragAddSelected").addEventListener("click", () => {
+        const r = ragData();
+        if (!r.active) { addMsg("jarvis", "Create a project first, then add folders to it."); return; }
+        if (!ragSelected.size) { addMsg("jarvis", "Tick one or more folders first."); return; }
+        const list = r.projects[r.active];
+        ragSelected.forEach(f => { if (!list.includes(f)) list.push(f); });
+        ragSelected.clear();
+        ragCache = {};
+        ragSave();
+        ragGo(ragBrowse);
+      });
+      document.getElementById("ragRestore").addEventListener("click", () => {
+        const bk = ragBackupCfg();
+        if (window.parent === window) { bk.status = "Restore works in the Android app."; saveCfg(); ragRender(); return; }
+        bk.status = "Pick your ASRA-projects-backup.json file.";
+        saveCfg(); ragRender();
+        window.parent.postMessage({ src: "jarvis", type: "asra-backup-open" }, "*");
+      });
       document.getElementById("ragNew").addEventListener("click", () => {
         const name = document.getElementById("ragProject").value.trim();
         if (!name) return;
@@ -1880,7 +1936,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     function asraRestore(text) {
       let data = null;
       try { data = JSON.parse(text || ""); } catch (_) { data = null; }
-      if (!data || data.app !== "ASRA") { asraBackupMsg("That file is not an ASRA learning backup."); return; }
+      if (data && !data.app && data.projects) { ragRestoreProjects(data); asraBackupMsg("Projects restored from the backup file."); return; }
+      if (!data || data.app !== "ASRA") { asraBackupMsg("That file is not an ASRA learning or projects backup."); return; }
       const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
       let added = 0;
       const taught = taughtLoad();
