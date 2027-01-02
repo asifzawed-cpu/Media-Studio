@@ -770,9 +770,16 @@ public class PlayerActivity extends Activity {
                     return true;
                 }
                 if (!moved) {
-                    // A tap anywhere on the screen plays or pauses, and shows the controls
-                    if (player != null) { if (player.isPlaying()) player.pause(); else player.play(); }
-                    toggleControls();
+                    // A tap anywhere on the screen pauses (controls stay, "Paused") or plays (controls hide, "Played")
+                    if (player != null && player.isPlaying()) {
+                        player.pause();
+                        showHint("⏸ Paused");
+                        showChips(true);
+                    } else if (player != null) {
+                        player.play();
+                        showHint("▶ Played");
+                        showChips(false);
+                    }
                     return true;
                 }
                 if ("horiz".equals(mode)) {
