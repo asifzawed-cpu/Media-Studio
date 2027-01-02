@@ -32,6 +32,38 @@ import java.util.zip.ZipOutputStream;
 final class ArchiveOps {
     private ArchiveOps() {}
 
+    /** Progress of the ZIP job that runs in the background; the gallery reads it every half second. */
+    static final class Progress {
+        static volatile String kind = "", state = "idle", message = "", dest = "", name = "";
+        static volatile long done = 0, total = 0;
+        static volatile int count = 0;
+
+        static void begin(String k) {
+            kind = k; state = "running"; message = ""; dest = ""; name = "";
+            done = 0; total = 0; count = 0;
+        }
+
+        static void fail(Exception e) {
+            message = e.getMessage() == null ? e.toString() : e.getMessage();
+            state = "error";
+        }
+    }
+
+    /** Copies and adds the bytes to the progress counter. */
+    static void pump(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); Progress.done += n; }
+    }
+
+    private static long treeSize(File dir) {
+        long s = 0;
+        File[] kids = dir.listFiles();
+        if (kids == null) return 0;
+        for (File k : kids) s += k.isDirectory() ? treeSize(k) : (k.isFile() ? k.length() : 0);
+        return s;
+    }
+
     /** The file itself when the app can read it; otherwise a copy made in the app's cache. */
     static File workFile(Context ctx, String path, String uri, String cacheName) throws IOException {
         if (path != null && !path.isEmpty() && new File(path).canRead()) return new File(path);
@@ -100,6 +132,16 @@ final class ArchiveOps {
     static JSONObject extract(Context ctx, File zip, File dest) throws Exception {
         dest.mkdirs();
         String base = dest.getCanonicalPath() + File.separator;
+        long total = 0;
+        try (ZipFile zf = new ZipFile(zip)) {
+            Enumeration<? extends ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                ZipEntry e = en.nextElement();
+                if (!e.isDirectory() && e.getSize() > 0) total += e.getSize();
+            }
+        }
+        Progress.total = total;
+        Progress.dest = dest.getPath();
         List<String> paths = new ArrayList<>();
         try (ZipInputStream zin = new ZipInputStream(new BufferedInputStream(new FileInputStream(zip)))) {
             ZipEntry e;
@@ -110,11 +152,14 @@ final class ArchiveOps {
                 if (e.isDirectory()) { out.mkdirs(); continue; }
                 File parent = out.getParentFile();
                 if (parent != null) parent.mkdirs();
-                try (OutputStream os = new FileOutputStream(out)) { copy(zin, os); }
+                try (OutputStream os = new FileOutputStream(out)) { pump(zin, os); }
                 paths.add(out.getPath());
+                Progress.count = paths.size();
             }
         }
         if (!paths.isEmpty()) MediaScannerConnection.scanFile(ctx, paths.toArray(new String[0]), null, null);
+        Progress.done = total;
+        Progress.state = "done";
         return new JSONObject().put("count", paths.size()).put("dest", dest.getPath());
     }
 
@@ -128,6 +173,15 @@ final class ArchiveOps {
         String outCanon = out.getCanonicalPath();
         Set<String> used = new HashSet<>();
         int count = 0;
+        long total = 0;
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.getJSONObject(i);
+            File f = new File(it.optString("path", ""));
+            if (it.optBoolean("folder")) total += treeSize(f);
+            else if (f.isFile()) total += f.length();
+        }
+        Progress.total = total;
+        Progress.dest = outDir.getPath();
         try (ZipOutputStream z = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(out)))) {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject it = items.getJSONObject(i);
@@ -154,6 +208,10 @@ final class ArchiveOps {
             out.delete();
             throw new IOException("Nothing to compress");
         }
+        Progress.name = out.getName();
+        Progress.count = count;
+        Progress.done = total;
+        Progress.state = "done";
         return new JSONObject().put("path", out.getPath()).put("name", out.getName()).put("count", count);
     }
 
@@ -181,7 +239,7 @@ final class ArchiveOps {
         for (int k = 2; used.contains(n); k++) n = stem + " (" + k + ")" + ext;
         used.add(n);
         z.putNextEntry(new ZipEntry(n));
-        copy(in, z);
+        pump(in, z);
         z.closeEntry();
     }
 

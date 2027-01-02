@@ -1643,6 +1643,13 @@
     .zip-extract select { flex: 1; min-width: 160px; padding: 8px; border-radius: 8px; font-size: 14px; }
     .zip-ok { padding: 8px 14px; border-radius: 8px; border: 1px solid #4f46e5; background: #4f46e5; color: #fff; font-weight: 600; }
     .zip-status { font-size: 13px; color: #555; min-height: 18px; }
+    .zip-job { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 100000; display: none; background: #fff; color: #111; border-radius: 12px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+    .zip-job.show { display: block; }
+    .zip-job-text { font-size: 14px; margin-bottom: 8px; word-break: break-all; }
+    .zip-job-bar { height: 8px; border-radius: 4px; background: #e3e3e3; overflow: hidden; }
+    .zip-job-fill { height: 100%; width: 0%; background: #4f46e5; transition: width .3s; }
+    .zip-job-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+    .zip-job-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid #bbb; background: #f4f4f4; }
     .zip-list { border-top: 1px solid #ddd; margin-top: 8px; }
     .zip-row-i { display: flex; justify-content: space-between; gap: 8px; padding: 6px 2px; border-bottom: 1px solid #eee; font-size: 13px; word-break: break-all; }
     .zip-row-i span:last-child { color: #777; white-space: nowrap; }
@@ -5283,6 +5290,58 @@
       return d;
     }
 
+    // Shows the progress of a ZIP job (extract or compress) that runs in the background
+    function zipJobPanel() {
+      let p = document.getElementById('zipJobPanel');
+      if (!p) {
+        p = document.createElement('div');
+        p.id = 'zipJobPanel';
+        p.className = 'zip-job';
+        p.innerHTML = '<div class="zip-job-text"></div><div class="zip-job-bar"><div class="zip-job-fill"></div></div>' +
+          '<div class="zip-job-row"><button type="button" class="zip-job-open zip-ok" hidden>Open folder</button><button type="button" class="zip-job-close">Close</button></div>';
+        document.body.appendChild(p);
+        p.querySelector('.zip-job-close').onclick = () => p.classList.remove('show');
+      }
+      return p;
+    }
+    function openZipFolder(path, closeViewer) {
+      if (closeViewer) $('docClose').click();
+      browseTo(path, path.split('/').pop() || 'Folder', false);
+      fileActionDone([], { rescan: true });
+    }
+    function watchZipJob(verb, opts) {
+      const p = zipJobPanel();
+      const txt = p.querySelector('.zip-job-text');
+      const fill = p.querySelector('.zip-job-fill');
+      const openBtn = p.querySelector('.zip-job-open');
+      openBtn.hidden = true;
+      openBtn.onclick = null;
+      fill.style.width = '0%';
+      txt.textContent = verb + '…';
+      p.classList.add('show');
+      clearInterval(window.__zipTimer);
+      window.__zipTimer = setInterval(() => {
+        const j = docCall('zipProgress');
+        if (!j || !j.state) return;
+        const pct = j.total > 0 ? Math.min(100, Math.floor(j.done * 100 / j.total)) : 0;
+        if (j.state === 'running') {
+          fill.style.width = pct + '%';
+          txt.textContent = verb + ' ' + pct + '%' + (j.count ? ' · ' + j.count + ' file(s)' : '');
+          return;
+        }
+        clearInterval(window.__zipTimer);
+        if (j.state === 'done') {
+          fill.style.width = '100%';
+          txt.textContent = opts.doneText(j);
+          openBtn.hidden = false;
+          openBtn.onclick = () => { p.classList.remove('show'); opts.open(j); };
+          if (opts.finish) opts.finish(j);
+        } else {
+          txt.textContent = 'Could not finish: ' + (j.message || 'unknown error');
+        }
+      }, 400);
+    }
+
     function loadZip(path, uri) {
       const body = $('docBody');
       const r = docCall('zipList', path, uri);
@@ -5300,10 +5359,14 @@
       if (entries.length > 500) html += `<div class="doc-status">…and ${entries.length - 500} more</div>`;
       body.innerHTML = html;
       $('zipExtractBtn').onclick = () => {
-        $('zipStatus').textContent = 'Extracting…';
+        $('zipStatus').textContent = '';
         const x = docCall('zipExtract', path, uri, $('zipDest').value);
-        if (x.ok) { $('zipStatus').textContent = `Extracted ${x.count} file(s) to ${x.dest}`; refreshFilesNow(); }
-        else $('zipStatus').textContent = x.error || 'Could not extract this ZIP.';
+        if (!x.ok) { $('zipStatus').textContent = x.error || 'Could not extract this ZIP.'; return; }
+        watchZipJob('Extracting', {
+          doneText: j => `Extracted ${j.count} file(s) to ${j.dest}`,
+          open: j => openZipFolder(j.dest, true),
+          finish: () => refreshFilesNow()
+        });
       };
     }
 
@@ -8596,18 +8659,18 @@
         ...folders.map(p => ({ path: p, uri: '', name: p.split('/').pop(), folder: true }))
       ];
       const r = docCall('zipSelection', JSON.stringify(items), outDir, name);
-      if (r.ok) {
-        state.selectedIndices.clear();
-        state.selectedFolders = new Set();
-        state.selectMode = false;
-        $('traySelectToggleBtn').textContent = '☑ Select';
-        updateTraySelectionBar();
-        renderTrayItems();
-        showDelToast(`Created ${r.name} (${r.count} item(s))`);
-        fileActionDone([], { rescan: true });
-      } else {
-        showDelToast(r.error || 'Could not create the ZIP');
-      }
+      if (!r.ok) { showDelToast(r.error || 'Could not create the ZIP'); return; }
+      state.selectedIndices.clear();
+      state.selectedFolders = new Set();
+      state.selectMode = false;
+      $('traySelectToggleBtn').textContent = '☑ Select';
+      updateTraySelectionBar();
+      renderTrayItems();
+      watchZipJob('Compressing', {
+        doneText: j => `Created ${j.name} (${j.count} item(s))`,
+        open: j => openZipFolder(j.dest, false),
+        finish: () => fileActionDone([], { rescan: true })
+      });
     };
 
     $('actDeleteBtn').onclick = async () => {

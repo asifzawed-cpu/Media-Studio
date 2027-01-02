@@ -4790,25 +4790,53 @@ public static class StorageBridge {
         }
     }
 
+    /** Starts an extract in the background. The gallery follows it with zipProgress(). */
     @JavascriptInterface
     public String zipExtract(String path, String uri, String destPath) {
-        try {
-            File zip = ArchiveOps.workFile(activity, path, uri, "extract.zip");
-            File dest = destPath == null || destPath.isEmpty()
-                    ? new File(Environment.getExternalStorageDirectory(), "Download") : new File(destPath);
-            return docOk(ArchiveOps.extract(activity, zip, dest));
-        } catch (Exception e) {
-            return docErr(e);
-        }
+        ArchiveOps.Progress.begin("extract");
+        new Thread(() -> {
+            try {
+                File zip = ArchiveOps.workFile(activity, path, uri, "extract.zip");
+                File dest = destPath == null || destPath.isEmpty()
+                        ? new File(Environment.getExternalStorageDirectory(), "Download") : new File(destPath);
+                ArchiveOps.extract(activity, zip, dest);
+            } catch (Exception e) {
+                ArchiveOps.Progress.fail(e);
+            }
+        }).start();
+        return docOk(new JSONObject());
     }
 
+    /** Starts a compress in the background. The gallery follows it with zipProgress(). */
     @JavascriptInterface
     public String zipSelection(String itemsJson, String outDir, String name) {
+        ArchiveOps.Progress.begin("zip");
+        new Thread(() -> {
+            try {
+                File out = outDir == null || outDir.isEmpty()
+                        ? new File(Environment.getExternalStorageDirectory(), "Download") : new File(outDir);
+                ArchiveOps.zipSelection(activity, new JSONArray(itemsJson), out, name);
+            } catch (Exception e) {
+                ArchiveOps.Progress.fail(e);
+            }
+        }).start();
+        return docOk(new JSONObject());
+    }
+
+    /** The state of the running ZIP job: running, done or error, with bytes done and total. */
+    @JavascriptInterface
+    public String zipProgress() {
         try {
-            File out = outDir == null || outDir.isEmpty()
-                    ? new File(Environment.getExternalStorageDirectory(), "Download") : new File(outDir);
-            return docOk(ArchiveOps.zipSelection(activity, new JSONArray(itemsJson), out, name));
-        } catch (Exception e) {
+            return docOk(new JSONObject()
+                    .put("kind", ArchiveOps.Progress.kind)
+                    .put("state", ArchiveOps.Progress.state)
+                    .put("message", ArchiveOps.Progress.message)
+                    .put("dest", ArchiveOps.Progress.dest)
+                    .put("name", ArchiveOps.Progress.name)
+                    .put("done", ArchiveOps.Progress.done)
+                    .put("total", ArchiveOps.Progress.total)
+                    .put("count", ArchiveOps.Progress.count));
+        } catch (JSONException e) {
             return docErr(e);
         }
     }
