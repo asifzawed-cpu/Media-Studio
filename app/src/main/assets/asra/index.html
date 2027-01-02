@@ -394,6 +394,21 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 }
 
 #avatarPhoto:not([src]) { display: none; }
+/* Face size (slider) and Eyes & lips view */
+.avatar-viz-wrap { width: var(--face-size, 214px); height: var(--face-size, 214px); }
+.avatar-viz-wrap .avatar-ring { width: calc(var(--face-size, 214px) * 0.66); height: calc(var(--face-size, 214px) * 0.66); }
+#voiceRaysCanvas { width: 100%; height: 100%; }
+.avatar-viz-wrap #avatarSvg { width: 100%; height: 100%; }
+.avatar-ring.eyelips { background: #02060d; }
+.avatar-ring.eyelips[data-photo="1"] #avatarPhoto,
+.avatar-ring.eyelips[data-photo="1"] .anime-lips { transform: scale(var(--zoom, 2.2)); transform-origin: 50% var(--focus, 47%); }
+.avatar-ring.eyelips[data-photo="1"] #avatarSvg { display: none !important; }
+.avatar-ring.eyelips[data-photo="0"] #avatarSvg { display: block !important; transform: scale(var(--zoom, 2.2)); transform-origin: 50% var(--focus, 47%); }
+.avatar-ring.eyelips[data-photo="0"] #avatarSvg > :not(#eyesGroup):not(#mouthOpen):not(#mouthSmile):not(#blinkL):not(#blinkR):not(defs) { display: none; }
+.face-controls { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.face-view-btn { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(34,211,238,.55); background: rgba(4,14,26,.7); color: #7dd3fc; font-size: 12px; }
+.face-size-lbl { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #7dd3fc; }
+.face-size-lbl input { width: 140px; accent-color: #22d3ee; }
 .app, body { max-width: none !important; width: 100% !important; }
 .nav .ico { display:flex; align-items:center; justify-content:center; height:22px; width:22px; font-size:0; }
 .nav .ico svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -996,6 +1011,16 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
               <option value="photo">Uploaded Custom Photo</option>
             </select>
           </label>
+          <div class="field">
+            <label>Face view</label>
+            <button type="button" id="faceViewBtn" class="face-view-btn">Eyes &amp; lips</button>
+            <p class="hint">Eyes &amp; lips crops the current character to the eyes and lips. Zoom and Focus adjust the crop.</p>
+          </div>
+          <label class="field">Face size <input id="faceSize" type="range" min="120" max="280" step="2" value="214" /></label>
+          <div id="eyeTune" style="display:none;">
+            <label class="field">Zoom <input id="eyeZoom" type="range" min="1" max="4" step="0.1" value="2.2" /></label>
+            <label class="field">Focus <input id="eyeFocus" type="range" min="30" max="70" step="1" value="47" /></label>
+          </div>
           <div class="row-2">
             <label class="field">Skin Tone
               <select id="cfgSkin">
@@ -1369,6 +1394,10 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       hair: "#1e293b",
       photo: "",
       faceStyle: "anime-girl",
+      faceView: "full",
+      faceSize: 214,
+      eyeZoom: 2.2,
+      eyeFocus: 47,
       wakePhrases: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
       wakeOffered: ["Hey, Bushra", "My Love", "Wake Asif", "HEY ASIF", "Hello Aasra", "Hey Asbu"],
       wakeEnabled: false,
@@ -1394,6 +1423,31 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     });
 
     // Avatar Appearance + Blink + Lip-Sync
+    function applyFaceLayout() {
+      const size = Math.max(120, Math.min(280, Number(cfg.faceSize) || 214));
+      const zoom = Math.max(1, Math.min(4, Number(cfg.eyeZoom) || 2.2));
+      const focus = Math.max(30, Math.min(70, Number(cfg.eyeFocus) || 47));
+      const stage = document.querySelector(".face-stage");
+      if (stage) {
+        stage.style.setProperty("--face-size", size + "px");
+        stage.style.setProperty("--zoom", String(zoom));
+        stage.style.setProperty("--focus", focus + "%");
+      }
+      const ring = document.getElementById("avatarRing");
+      const eyes = cfg.faceView === "eyelips";
+      ring.classList.toggle("eyelips", eyes);
+      ring.dataset.photo = document.getElementById("avatarPhoto").style.display === "block" ? "1" : "0";
+      const b = document.getElementById("faceViewBtn");
+      if (b) b.textContent = eyes ? "Full face" : "Eyes & lips";
+      const tune = document.getElementById("eyeTune");
+      if (tune) tune.style.display = eyes ? "flex" : "none";
+      const r = document.getElementById("faceSize");
+      if (r && Number(r.value) !== size) r.value = String(size);
+      const z = document.getElementById("eyeZoom");
+      if (z && Number(z.value) !== zoom) z.value = String(zoom);
+      const f = document.getElementById("eyeFocus");
+      if (f && Number(f.value) !== focus) f.value = String(focus);
+    }
     function applyAvatar() {
       const skin = cfg.skin || "#e5b38f";
       document.getElementById("svgSkin").setAttribute("fill", skin);
@@ -1425,6 +1479,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
         photo.style.display = "none";
         svg.style.display = "block";
       }
+      applyFaceLayout();
       document.querySelectorAll(".face-pick").forEach((b) => {
         const active = b.dataset.face === style;
         b.style.borderColor = active ? "#22d3ee" : "";
@@ -3333,6 +3388,23 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
     // Boot
     syncSettingsUI();
     applyAvatar();
+    applyFaceLayout();
+    document.getElementById("faceViewBtn").addEventListener("click", () => {
+      cfg.faceView = cfg.faceView === "eyelips" ? "full" : "eyelips";
+      saveCfg(); applyFaceLayout();
+    });
+    document.getElementById("faceSize").addEventListener("input", (e) => {
+      cfg.faceSize = Number(e.target.value);
+      saveCfg(); applyFaceLayout();
+    });
+    document.getElementById("eyeZoom").addEventListener("input", (e) => {
+      cfg.eyeZoom = Number(e.target.value);
+      saveCfg(); applyFaceLayout();
+    });
+    document.getElementById("eyeFocus").addEventListener("input", (e) => {
+      cfg.eyeFocus = Number(e.target.value);
+      saveCfg(); applyFaceLayout();
+    });
     addMsg("jarvis", "Systems online, sir. Tap the mic or type a command.");
   
     const CARD_READING = {
