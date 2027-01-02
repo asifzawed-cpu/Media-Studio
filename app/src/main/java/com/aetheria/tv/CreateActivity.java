@@ -65,13 +65,10 @@ public class CreateActivity extends Activity {
                     // Document picker: it reliably returns the chosen files, several at once
                     String[] acc = params.getAcceptTypes();
                     String mime = (acc != null && acc.length == 1 && acc[0] != null && !acc[0].isEmpty()) ? acc[0] : "*/*";
-                    android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
-                    pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
-                    pick.setType(mime);
-                    pick.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    pick.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    if (pick.resolveActivity(getPackageManager()) == null) pick = params.createIntent();
-                    pick.putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    // In-app picker: the phone's own Photos, Videos and Audio folders, as a glass pop-up
+                    String kindExtra = mime.startsWith("video") ? "video" : mime.startsWith("audio") ? "audio" : "image";
+                    android.content.Intent pick = new android.content.Intent(CreateActivity.this, MediaPickActivity.class);
+                    pick.putExtra(MediaPickActivity.EXTRA_KIND, kindExtra);
                     startActivityForResult(pick, REQ_FILE);
                     notifyPage("picker opened");
                 } catch (ActivityNotFoundException e) {
