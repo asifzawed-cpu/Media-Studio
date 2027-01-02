@@ -400,9 +400,19 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
 #voiceRaysCanvas { width: 100%; height: 100%; }
 .avatar-viz-wrap #avatarSvg { width: 100%; height: 100%; }
 .avatar-ring.eyelips { background: #02060d; }
-#faceBackdrop { position: absolute; inset: -12%; background-size: cover; background-position: center; filter: blur(var(--blur, 8px)); display: none; }
+#faceBackdrop { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(var(--blur, 8px)); display: none; }
 .avatar-viz-wrap { overflow: hidden; border-radius: 18px; }
+.avatar-viz-wrap.eyes-bg { border: 1px solid rgba(34,211,238,.7); box-shadow: 0 0 14px rgba(34,211,238,.35); }
 .avatar-viz-wrap.eyes-bg #faceBackdrop { display: block; }
+.face-stage.eyes-bg { overflow: hidden; }
+.face-stage.eyes-bg::before { content: ""; position: absolute; inset: 0; border-radius: 22px; background-image: linear-gradient(rgba(4, 10, 20, 0.35), rgba(4, 10, 20, 0.35)), var(--bgimg, none); background-size: cover; background-position: center; filter: blur(var(--blur, 8px)); z-index: 0; pointer-events: none; }
+.face-stage.eyes-bg > :not(.card-close) { position: relative; z-index: 1; }
+#eyeTune { margin: 10px auto 0; width: 100%; max-width: 340px; box-sizing: border-box; }
+#eyeTune .tune-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 10px; margin-top: 6px; }
+#eyeTune .tune-cell { min-width: 0; font-size: 11px; gap: 3px; }
+#eyeTune .tune-cell input[type=range], #eyeTune select, #eyeTune input[type=file] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+#eyeTune input[type=file] { font-size: 11px; }
+#eyeTune .face-view-btn { width: 100%; min-height: 38px; border-radius: 10px; padding: 6px; font-size: 12px; }
 .tune-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; justify-items: center; margin-top: 8px; }
 .tune-cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12px; }
 .tune-cell input[type=range], .tune-cell select { width: 100%; }
@@ -1538,6 +1548,11 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); }
       ring.classList.toggle("eyelips", eyes);
       document.querySelector(".avatar-viz-wrap").classList.toggle("eyes-bg", eyes);
       ring.dataset.photo = document.getElementById("avatarPhoto").style.display === "block" ? "1" : "0";
+      const stg = document.querySelector(".face-stage");
+      if (stg) {
+        stg.classList.toggle("eyes-bg", eyes);
+        stg.style.setProperty("--bgimg", bd && bd.style.backgroundImage ? bd.style.backgroundImage : "none");
+      }
       const b = document.getElementById("faceViewBtn");
       if (b) b.textContent = eyes ? "Full face" : "Eyes & lips";
       const tune = document.getElementById("eyeTune");
